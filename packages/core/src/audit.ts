@@ -1,6 +1,7 @@
 import { LEDGER_AUDIT_KINDS } from "./ledger.ts";
 import { SEASON_AUDIT_KINDS } from "./season.ts";
 import { DAILY_REWARD_AUDIT_KINDS } from "./daily-reward.ts";
+import { REQUEST_AUDIT_KINDS } from "./payment-request.ts";
 
 /**
  * Audit event kinds, `<domain>.<past_tense_action>` in snake_case with one dot.
@@ -17,7 +18,7 @@ export const AUDIT_KINDS = [
 ] as const;
 
 /** Kinds owned by other modules: one per Ledger transaction kind, plus the Season events. */
-const MODULE_AUDIT_KINDS = [...LEDGER_AUDIT_KINDS, ...SEASON_AUDIT_KINDS, ...DAILY_REWARD_AUDIT_KINDS] as const;
+const MODULE_AUDIT_KINDS = [...LEDGER_AUDIT_KINDS, ...SEASON_AUDIT_KINDS, ...DAILY_REWARD_AUDIT_KINDS, ...REQUEST_AUDIT_KINDS] as const;
 
 export type AuditKind = (typeof AUDIT_KINDS)[number] | (typeof MODULE_AUDIT_KINDS)[number];
 

@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { checkChipAction, move, parseTransferInput, type PlayerTransferKind, type TransferInput } from "@chips/core";
 import type { Deps } from "./app.ts";
-import type { Db } from "./db/client.ts";
+import type { Db, Tx } from "./db/client.ts";
 import { accounts, type AccountRow } from "./db/schema.ts";
 import { postTransaction } from "./ledger.ts";
 import { notify, publishFeed } from "./live.ts";
@@ -27,8 +27,21 @@ const sendChips = (
   db: Db,
   senderId: string,
   input: TransferInput,
-): Promise<{ ok: true; value: Sent } | ({ ok: false } & SendError)> =>
-  db.transaction(async (tx) => {
+): Promise<SendResult> => db.transaction((tx) => sendChipsIn(tx, senderId, input));
+
+export type SendResult = { ok: true; value: Sent } | ({ ok: false } & SendError);
+
+/**
+ * The transfer inside the caller's transaction, so other rows (a payment request share) change
+ * atomically with the chips. `quiet` skips the recipient's `transfer.received` notification
+ * for callers that send their own.
+ */
+export const sendChipsIn = async (
+  tx: Tx,
+  senderId: string,
+  input: TransferInput,
+  options: { quiet?: boolean } = {},
+): Promise<SendResult> => {
     const [recipientRow] = await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.username, input.to));
     if (!recipientRow) return { ok: false, code: 404, error: "recipient_not_found" } as const;
 
@@ -70,7 +83,7 @@ const sendChips = (
           at: new Date().toISOString(),
           ...(input.note ? { message: input.note } : {}),
         });
-      } else {
+      } else if (!options.quiet) {
         await notify(tx, recipient.id, {
           kind: "transfer.received",
           data: {
@@ -108,7 +121,7 @@ const sendChips = (
         // Core already validated the shape; anything else is a bug: roll back and 500.
         throw new Error(`unexpected ledger error: ${posted.error.kind}`);
     }
-  });
+};
 
 type TipRow = { id: string | number; from_name: string; to_name: string; amount: string | number; note: string | null; at: string };
 
