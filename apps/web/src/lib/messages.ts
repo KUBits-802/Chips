@@ -27,6 +27,11 @@ const messages: Record<string, string> = {
   game_tag_not_allowed: "Only game transfers have a game tag.",
   note_too_long: "Keep it to 140 characters or fewer.",
   invalid_kind: "Pick transfer, game or tip.",
+  would_go_negative: "That would take a balance below 0.",
+  balance_overflow: "That balance would be too large.",
+  not_approved: "That player has not been approved yet.",
+  already_reversed: "That transaction was already reversed.",
+  season_ended: "That transaction belongs to an earlier season and cannot be reversed.",
 };
 
 const FALLBACK = "That did not work. Try again.";

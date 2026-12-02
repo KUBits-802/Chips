@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const accounts = pgTable("accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -88,6 +88,8 @@ export const ledgerTransactions = pgTable(
     note: text("note"),
     gameTag: text("game_tag"),
     gameTagKey: text("game_tag_key"),
+    /** Set only on a `reversal`: the Transaction it undoes. Unique, so a Transaction is reversed at most once. */
+    reversesId: uuid("reverses_id").unique().references((): AnyPgColumn => ledgerTransactions.id),
     seasonId: uuid("season_id").notNull().references(() => seasons.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
