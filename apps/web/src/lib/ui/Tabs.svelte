@@ -15,11 +15,11 @@
 </script>
 
 <Tabs.Root bind:value>
-  <Tabs.List class="flex gap-1 border-b border-border">
+  <Tabs.List class="flex gap-1 overflow-x-auto border-b border-border">
     {#each tabs as tab (tab.value)}
       <Tabs.Trigger
         value={tab.value}
-        class="min-h-11 border-b-2 border-transparent px-4 text-sm font-semibold text-muted data-[state=active]:border-felt data-[state=active]:text-text"
+        class="min-h-11 whitespace-nowrap border-b-2 border-transparent px-4 text-sm font-semibold text-muted data-[state=active]:border-felt data-[state=active]:text-text"
       >
         {tab.label}
       </Tabs.Trigger>

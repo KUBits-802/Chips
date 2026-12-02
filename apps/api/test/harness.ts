@@ -41,6 +41,8 @@ export type RequestOptions = {
 export type TestEnv = {
   readonly db: Db;
   readonly valkey: Valkey;
+  /** The Valkey key namespace of this run (`test:<random>:`): SCAN/DEL it to simulate a flush. */
+  readonly prefix: string;
   readonly admin: TestAdmin;
   /** Drive the app through `app.handle(Request)`; path like "/api/me". */
   readonly request: (path: string, options?: RequestOptions) => Promise<Response>;
@@ -218,6 +220,7 @@ export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestE
     get valkey() {
       return valkey;
     },
+    prefix,
     admin,
     request,
     login,
