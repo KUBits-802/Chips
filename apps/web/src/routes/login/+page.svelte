@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import { api } from "#lib/api.ts";
+  import { Button, ErrorText, Field, Input, Wordmark } from "#lib/ui/index.ts";
 
   let username = $state("");
   let password = $state("");
@@ -21,16 +22,25 @@
   }
 </script>
 
-<h1>Chips</h1>
-<form onsubmit={submit}>
-  <label>
-    Username
-    <input bind:value={username} autocomplete="username" autocapitalize="none" required />
-  </label>
-  <label>
-    Password
-    <input type="password" bind:value={password} autocomplete="current-password" required />
-  </label>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <button type="submit">Log in</button>
-</form>
+<div class="flex min-h-dvh items-center justify-center p-4">
+  <div class="w-full max-w-sm rounded-card border border-border bg-surface p-6">
+    <div class="mb-6 flex justify-center"><Wordmark /></div>
+    <h1 class="mb-4 font-display text-3xl tracking-wide">Log in</h1>
+    <form onsubmit={submit} class="flex flex-col gap-4">
+      <Field label="Username">
+        <Input bind:value={username} autocomplete="username" autocapitalize="none" required />
+      </Field>
+      <Field label="Password">
+        <Input
+          type="password"
+          bind:value={password}
+          autocomplete="current-password"
+          invalid={!!error}
+          required
+        />
+      </Field>
+      <ErrorText message={error} />
+      <Button type="submit">Log in</Button>
+    </form>
+  </div>
+</div>
