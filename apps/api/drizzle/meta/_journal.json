@@ -22,6 +22,13 @@
       "when": 1796196295241,
       "tag": "0002_ledger_seasons",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796200310369,
+      "tag": "0003_live_updates",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
+  import { onLive } from "#lib/live/live.svelte.ts";
   import { messageForFailure } from "#lib/messages.ts";
   import SendForm from "#lib/send/SendForm.svelte";
   import TipFeed, { type Tip } from "#lib/send/TipFeed.svelte";
@@ -25,6 +26,13 @@
     tips = append && tips ? [...tips, ...data.tips] : data.tips;
     nextBefore = data.nextBefore;
   }
+
+  onMount(() =>
+    onLive((event) => {
+      if (event.type === "balance" || (event.type === "hello" && event.balance !== null)) balance = event.balance;
+      if (event.type === "feed") void loadTips();
+    }),
+  );
 
   onMount(async () => {
     const mine = await api.api.ledger.balance.get();

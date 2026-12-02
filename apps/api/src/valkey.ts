@@ -14,6 +14,8 @@ export type Keys = {
   readonly accountSessions: (accountId: string) => string;
   readonly loginFailures: (subject: string) => string;
   readonly signupAttempts: (ip: string) => string;
+  /** Pub-sub channel that carries live events between app instances. */
+  readonly liveChannel: string;
 };
 
 export const keysWithPrefix = (prefix: string): Keys => ({
@@ -21,4 +23,5 @@ export const keysWithPrefix = (prefix: string): Keys => ({
   accountSessions: (accountId) => `${prefix}account-sessions:${accountId}`,
   loginFailures: (subject) => `${prefix}ratelimit:login:${subject}`,
   signupAttempts: (ip) => `${prefix}ratelimit:signup:${ip}`,
+  liveChannel: `${prefix}live`,
 });

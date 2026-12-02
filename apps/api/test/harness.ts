@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import type { LiveEvent } from "@chips/core";
 import { createApp } from "../src/app.ts";
 import { connectDb, type Db } from "../src/db/client.ts";
 import { accounts } from "../src/db/schema.ts";
@@ -58,9 +59,23 @@ export type TestEnv = {
     role: "player" | "admin";
     status: "pending" | "active" | "rejected" | "frozen";
   }) => Promise<void>;
+  /** Base URL of the running app (starts listening on a free port on first use), e.g. for a real browser. */
+  readonly serverUrl: () => string;
+  /** Open a WebSocket to the running app (the app starts listening on a free port on first use). */
+  readonly openLive: (cookie?: string) => LiveClient;
   /** Simulate an app restart: new app, new Postgres and Valkey connections, same database and keys. */
   readonly restart: (options?: { admin?: TestAdmin }) => Promise<void>;
   readonly dispose: () => Promise<void>;
+};
+
+/** A WebSocket client on `/api/live`, collecting every event it receives. */
+export type LiveClient = {
+  readonly events: LiveEvent[];
+  /** "open" once upgraded, "rejected" when the server refused the upgrade. */
+  readonly ready: Promise<"open" | "rejected">;
+  /** Resolves with the first event (already received or yet to come) matching `predicate`. Rejects after `ms`. */
+  readonly waitFor: <T extends LiveEvent>(predicate: (e: LiveEvent) => e is T, ms?: number) => Promise<T>;
+  readonly close: () => void;
 };
 
 export type TestEnvOptions = {
@@ -87,6 +102,8 @@ export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestE
   let handle = connectDb(testDatabaseUrl);
   let valkey = connectValkey(valkeyUrl);
   let app: ReturnType<typeof createApp>;
+  let listening = false;
+  const clients = new Set<LiveClient>();
 
   const boot = async (a: TestAdmin) => {
     await prepareDatabase(handle.db, a);
@@ -94,6 +111,7 @@ export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestE
       db: handle.db,
       valkey,
       keys: keysWithPrefix(prefix),
+      valkeyUrl,
       cookieSecure: false,
       ...(options.webDist ? { webDist: options.webDist } : {}),
     });
@@ -119,7 +137,61 @@ export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestE
     return { response, cookie: setCookie ? (setCookie.split(";")[0] ?? null) : null };
   };
 
+  const stopApp = async () => {
+    for (const c of clients) c.close();
+    clients.clear();
+    if (listening) await app.stop();
+    listening = false;
+  };
+
+  const serverUrl = (): string => {
+    if (!listening) {
+      app.listen(0);
+      listening = true;
+    }
+    return `http://127.0.0.1:${app.server?.port}`;
+  };
+
+  const openLive: TestEnv["openLive"] = (cookie) => {
+    const base = serverUrl().replace("http", "ws");
+    const events: LiveEvent[] = [];
+    const waiters = new Set<() => void>();
+    const socket = new WebSocket(`${base}/api/live`, cookie ? { headers: { cookie } } : undefined);
+    const ready = new Promise<"open" | "rejected">((resolve) => {
+      socket.onopen = () => resolve("open");
+      socket.onerror = () => resolve("rejected");
+    });
+    socket.onmessage = (m) => {
+      events.push(JSON.parse(String(m.data)) as LiveEvent);
+      for (const w of waiters) w();
+    };
+    const client: LiveClient = {
+      events,
+      ready,
+      waitFor: <T extends LiveEvent>(predicate: (e: LiveEvent) => e is T, ms = 3000) =>
+        new Promise<T>((resolve, reject) => {
+          const check = () => {
+            const hit = events.find(predicate);
+            if (!hit) return false;
+            waiters.delete(check);
+            clearTimeout(timer);
+            resolve(hit);
+            return true;
+          };
+          const timer = setTimeout(() => {
+            waiters.delete(check);
+            reject(new Error(`no matching live event within ${ms}ms; got ${JSON.stringify(events)}`));
+          }, ms);
+          if (!check()) waiters.add(check);
+        }),
+      close: () => socket.close(),
+    };
+    clients.add(client);
+    return client;
+  };
+
   const dispose = async () => {
+    await stopApp();
     // Delete only this run's keys.
     let cursor = "0";
     do {
@@ -159,7 +231,10 @@ export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestE
         status: a.status,
       });
     },
+    serverUrl,
+    openLive,
     restart: async (o) => {
+      await stopApp();
       valkey.close();
       await handle.close();
       handle = connectDb(testDatabaseUrl);

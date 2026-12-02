@@ -1,0 +1,42 @@
+/**
+ * Live updates: the shapes that cross the WebSocket and live in the notifications table.
+ * Types only, so the server, the tests and the web app share one definition.
+ */
+
+/**
+ * Notification kinds and the `data` each carries. To add a kind, add one entry here,
+ * call `notify(tx, accountId, {kind, data})` on the server, and word it in the web `describeNotification`.
+ */
+export type NotificationData = {
+  /** Chips arrived by a transfer or a game transfer. */
+  "transfer.received": { from: string; amount: number; note?: string; gameTag?: string; transactionId: string };
+  /** Chips arrived as a tip (a gold celebration). */
+  "tip.received": { from: string; amount: number; message?: string; transactionId: string };
+};
+
+export type NotificationKind = keyof NotificationData;
+
+export type NotificationEvent = { [K in NotificationKind]: { kind: K; data: NotificationData[K] } }[NotificationKind];
+
+/** A stored notification as the API and the socket send it. */
+export type NotificationView = NotificationEvent & {
+  id: number;
+  /** ISO timestamp. */
+  at: string;
+  read: boolean;
+};
+
+/** A public feed item: every connected member sees it. */
+export type FeedItem = { kind: "tip"; from: string; to: string; amount: number; message?: string; at: string };
+
+/** One message from the server to a connected client. */
+export type LiveEvent =
+  /** Sent once per connection, read from Postgres: the state to start from. `balance` is null for admins. */
+  | { type: "hello"; balance: number | null; unread: number }
+  /** The player's Balance changed. Carries the new value. */
+  | { type: "balance"; balance: number }
+  | { type: "notification"; notification: NotificationView }
+  | { type: "feed"; item: FeedItem };
+
+/** Who receives an event: one account, or everyone connected. */
+export type LiveTarget = { account: string } | "public";

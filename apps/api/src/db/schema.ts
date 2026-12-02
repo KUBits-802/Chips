@@ -109,3 +109,30 @@ export const ledgerEntries = pgTable(
     check("ledger_entries_nonzero", sql`amount <> 0`),
   ],
 );
+
+/** A player's notification (the bell list). Written by `notify` in the same transaction as the event that caused it. */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    accountId: uuid("account_id").notNull().references(() => accounts.id),
+    /** A core `NotificationKind`. */
+    kind: text("kind").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [index("notifications_account_idx").on(t.accountId, t.id)],
+);
+
+/**
+ * Live events waiting to be published to Valkey. Rows commit with the transaction that caused them
+ * (so a rollback leaves nothing) and are deleted once published. See `live.ts`.
+ */
+export const liveOutbox = pgTable("live_outbox", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  /** An account id, or "public". */
+  target: text("target").notNull(),
+  event: jsonb("event").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
+  import { onLive } from "#lib/live/live.svelte.ts";
   import BalanceCard from "#lib/ledger/BalanceCard.svelte";
   import HistoryList from "#lib/ledger/HistoryList.svelte";
   import type { HistoryEntry, SeasonView } from "#lib/ledger.ts";
@@ -13,6 +14,24 @@
   let recent = $state<HistoryEntry[]>([]);
   let error = $state<string | null>(null);
 
+  async function loadRecent() {
+    const page = await api.api.ledger.history.get({ query: { limit: 5 } });
+    if (page.data) recent = (page.data as { entries: HistoryEntry[] }).entries;
+  }
+
+  onMount(() => {
+    // Balance changes arrive live; on every change (and on reconnect, via hello) refresh the activity list.
+    return onLive((event) => {
+      if (event.type === "balance" && home && home.balance !== null) {
+        home.balance = event.balance;
+        void loadRecent();
+      } else if (event.type === "hello" && home && home.balance !== null && event.balance !== null) {
+        home.balance = event.balance;
+        void loadRecent();
+      }
+    });
+  });
+
   onMount(async () => {
     const { data, error: failure } = await api.api.ledger.balance.get();
     if (failure || !data) {
@@ -21,8 +40,7 @@
     }
     home = data as { balance: number | null; season: SeasonView | null };
     if (home.balance !== null) {
-      const page = await api.api.ledger.history.get({ query: { limit: 5 } });
-      if (page.data) recent = (page.data as { entries: HistoryEntry[] }).entries;
+      await loadRecent();
     }
   });
 </script>

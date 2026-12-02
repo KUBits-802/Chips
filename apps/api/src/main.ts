@@ -19,6 +19,7 @@ const app = createApp({
   db,
   valkey: connectValkey(c.valkeyUrl),
   keys: keysWithPrefix(""),
+  valkeyUrl: c.valkeyUrl,
   cookieSecure: c.cookieSecure,
   webDist: c.webDist,
 }).listen(c.port);
