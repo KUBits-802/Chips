@@ -4,7 +4,7 @@ import { formatChips } from "#lib/ui/index.ts";
 export type Described = {
   title: string;
   detail?: string;
-  /** `gold` is a celebration (DESIGN.md): a tip received. Everything else is a plain toast. */
+  /** `gold` is a celebration (DESIGN.md): a tip received or a loan fully repaid. Everything else is a plain toast. */
   tone: "default" | "gold";
 };
 
@@ -23,6 +23,20 @@ export const describeNotification = (n: NotificationView): Described => {
       const { from, amount, message } = n.data;
       return { title: `${from} tipped you ${formatChips(amount)} chips`, tone: "gold", ...(message ? { detail: message } : {}) };
     }
+    case "loan.offered":
+      return { title: `${n.data.from} offered you a loan of ${formatChips(n.data.principal)} chips`, detail: `You would owe ${formatChips(n.data.totalOwed)}. Review and sign in Loans.`, tone: "default" };
+    case "loan.signed":
+      return { title: `${n.data.from} signed your loan`, detail: `${formatChips(n.data.principal)} chips moved to them.`, tone: "default" };
+    case "loan.declined":
+      return { title: `${n.data.from} declined your loan offer`, tone: "default" };
+    case "loan.cancelled":
+      return { title: `Your loan offer with ${n.data.from} was cancelled`, tone: "default" };
+    case "loan.repayment":
+      return { title: `${n.data.from} repaid ${formatChips(n.data.amount)} chips`, detail: `${formatChips(n.data.remaining)} still owed.`, tone: "default" };
+    case "loan.repaid":
+      return { title: `${n.data.from} fully repaid your loan`, detail: `${formatChips(n.data.amount)} chips. The debt is closed.`, tone: "gold" };
+    case "loan.written_off":
+      return { title: `Your loan with ${n.data.from} was written off`, detail: `${formatChips(n.data.remaining)} chips went unpaid.`, tone: "default" };
     case "request.received": {
       const { from, amount, gameTag } = n.data;
       return { title: `${from} asks you for ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };

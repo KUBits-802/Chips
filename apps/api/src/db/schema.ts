@@ -179,6 +179,64 @@ export const dailyClaims = pgTable(
 );
 
 /**
+ * Loan contracts. The terms (parties, principal, interest, total owed, due date, terms text, season,
+ * lender signature) can never change: a database trigger rejects any UPDATE that touches them
+ * (see the migration). Only `status`, `borrowerSignedAt`, `disbursementTransactionId`, `repaid` and
+ * `closedAt` move, and `status` only along offered -> active|declined|cancelled, active -> repaid|written_off.
+ * Overdue is NOT a column: it is derived from `dueAt`, the remaining amount and a clock.
+ */
+export const loans = pgTable(
+  "loans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seasonId: uuid("season_id").notNull().references(() => seasons.id),
+    lenderId: uuid("lender_id").notNull().references(() => accounts.id),
+    borrowerId: uuid("borrower_id").notNull().references(() => accounts.id),
+    principal: bigint("principal", { mode: "number" }).notNull(),
+    interestPercent: integer("interest_percent").notNull(),
+    /** principal + ceil(principal * interestPercent / 100); the database checks the formula. */
+    totalOwed: bigint("total_owed", { mode: "number" }).notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }),
+    terms: text("terms").notNull().default(""),
+    /** The Lender signs by offering. */
+    lenderSignedAt: timestamp("lender_signed_at", { withTimezone: true }).notNull().defaultNow(),
+    status: text("status", { enum: ["offered", "active", "repaid", "declined", "cancelled", "written_off"] }).notNull().default("offered"),
+    borrowerSignedAt: timestamp("borrower_signed_at", { withTimezone: true }),
+    disbursementTransactionId: uuid("disbursement_transaction_id").references(() => ledgerTransactions.id),
+    /** Chips repaid so far; only ever grows, never above `totalOwed`. */
+    repaid: bigint("repaid", { mode: "number" }).notNull().default(0),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("loans_lender_idx").on(t.lenderId),
+    index("loans_borrower_idx").on(t.borrowerId),
+    index("loans_season_status_idx").on(t.seasonId, t.status),
+    check("loans_distinct_parties", sql`${t.lenderId} <> ${t.borrowerId}`),
+    check("loans_principal_positive", sql`${t.principal} >= 1`),
+    check("loans_interest_range", sql`${t.interestPercent} between 0 and 50`),
+    check("loans_total_owed_formula", sql`${t.totalOwed} = ${t.principal} + (${t.principal} * ${t.interestPercent} + 99) / 100`),
+    check("loans_repaid_range", sql`${t.repaid} between 0 and ${t.totalOwed}`),
+    check("loans_repaid_iff_cleared", sql`(${t.status} = 'repaid') = (${t.repaid} = ${t.totalOwed})`),
+    check("loans_signed_iff_started", sql`(${t.borrowerSignedAt} is not null) = (${t.status} in ('active', 'repaid', 'written_off'))`),
+  ],
+);
+
+export type LoanRow = typeof loans.$inferSelect;
+
+/** Append-only (a trigger rejects UPDATE and DELETE). Written with the loan's `repaid` in one transaction. */
+export const loanRepayments = pgTable(
+  "loan_repayments",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    loanId: uuid("loan_id").notNull().references(() => loans.id),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    transactionId: uuid("transaction_id").notNull().references(() => ledgerTransactions.id),
+    paidAt: timestamp("paid_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("loan_repayments_loan_idx").on(t.loanId, t.id), check("loan_repayments_positive", sql`${t.amount} >= 1`)],
+);
+
+/**
  * A Payment request: one Requester asks each Payer for `amount` Chips, labelled with a Game tag.
  * Expiry is derived from `created_at` (core `requestExpiresAt`); nothing here stores a deadline.
  */
