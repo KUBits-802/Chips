@@ -31,6 +31,26 @@ export const seasons = pgTable(
 export type SeasonRow = typeof seasons.$inferSelect;
 
 /**
+ * Final standings: one row per Player, written once when a Season ends (append-only; a trigger in the
+ * migration rejects UPDATE, DELETE and TRUNCATE). `username` is copied so the archive reads the same forever.
+ */
+export const seasonStandings = pgTable(
+  "season_standings",
+  {
+    seasonId: uuid("season_id").notNull().references(() => seasons.id),
+    playerId: uuid("player_id").notNull().references(() => accounts.id),
+    username: text("username").notNull(),
+    rank: integer("rank").notNull(),
+    finalBalance: bigint("final_balance", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    unique("season_standings_one_per_player").on(t.seasonId, t.playerId),
+    index("season_standings_rank_idx").on(t.seasonId, t.rank),
+    check("season_standings_balance_non_negative", sql`${t.finalBalance} >= 0`),
+  ],
+);
+
+/**
  * Append-only: a database trigger (see the migration) rejects UPDATE, DELETE and TRUNCATE.
  * Write only through `recordAuditEvent` in `audit.ts`.
  */

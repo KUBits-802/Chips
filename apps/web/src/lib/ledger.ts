@@ -51,7 +51,7 @@ export const describeEntry = (e: HistoryEntry): string => {
   const others = e.counterparties.map((c) => systemNames[c] ?? c);
   const person = others[0];
   const label = kindLabel(e.kind);
-  if (!person || e.kind === "season_start") return label;
+  if (!person || e.kind === "season_start" || e.kind === "season_reset") return label;
   return `${label} ${e.amount < 0 ? "to" : "from"} ${person}${others.length > 1 ? ` +${others.length - 1}` : ""}`;
 };
 

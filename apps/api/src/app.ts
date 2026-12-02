@@ -10,11 +10,12 @@ import { adminAccounts, statusReason } from "./admin-accounts.ts";
 import { liveRoutes } from "./live-routes.ts";
 import { transfers } from "./transfers.ts";
 import { adminChips } from "./admin-chips.ts";
-import { dailyReward } from "./daily-reward.ts";
+import { dailyReward, systemClock } from "./daily-reward.ts";
 import { loanRoutes } from "./loans.ts";
 import { paymentRequestRoutes } from "./payment-requests.ts";
 import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
 import { startSeason } from "./season-start.ts";
+import { endSeason, getSeasonStandings } from "./season-end.ts";
 import { currentSeason, listSeasons, toSeasonView } from "./seasons.ts";
 import { serveSpa } from "./static.ts";
 import type { Keys, Valkey } from "./valkey.ts";
@@ -268,6 +269,32 @@ export const createApi = (deps: Deps) => {
         return { season: season ? toSeasonView(season) : null };
       },
       { member: true },
+    )
+    /** Final standings of a Season (404 for an unknown id). */
+    .get(
+      "/seasons/:id/standings",
+      async ({ params, status }) => {
+        const archive = UUID.test(params.id) ? await getSeasonStandings(db, params.id) : null;
+        return archive ?? status(404, { error: "not_found" as const });
+      },
+      { member: true },
+    )
+    /** End the current Season (one database transaction; see `endSeason`). */
+    .post(
+      "/admin/seasons/end",
+      async ({ account, body, status }) => {
+        const ended = await endSeason(db, { adminId: account.id, reason: body.reason, now: (deps.now ?? systemClock)() });
+        if (ended.ok) return ended.value;
+        switch (ended.error.kind) {
+          case "no_active_season":
+            return status(409, { error: "no_active_season" as const });
+          case "open_challenges":
+            return status(409, { error: "open_challenges" as const });
+          default:
+            return status(400, { error: "reason_required" as const });
+        }
+      },
+      { admin: true, body: t.Object({ reason: t.String() }) },
     )
     .post(
       "/admin/seasons/start",

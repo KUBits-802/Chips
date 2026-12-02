@@ -18,6 +18,7 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "account.password_reset", label: "Password reset" },
   { value: "account.admin_created", label: "Admin created" },
   { value: "season.started", label: "Season started" },
+  { value: "season.ended", label: "Season ended" },
   { value: "chips.season_started", label: "Starting balance minted" },
   { value: "chips.transferred", label: "Transfer" },
   { value: "chips.tipped", label: "Tip" },
@@ -87,6 +88,8 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} created admin ${subject}`;
     case "season.started":
       return `${actor} started a season`;
+    case "season.ended":
+      return `${actor} ended the season`;
     case "loan.offered":
       return `${actor} offered ${subject} a loan of ${payloadNumber(e, "principal")} chips`;
     case "loan.signed":
