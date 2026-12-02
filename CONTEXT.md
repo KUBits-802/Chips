@@ -99,7 +99,7 @@ A **Transfer** that settles a physical hand, labelled with a **Game tag**.
 _Avoid_: Bet, wager, pot
 
 **Game tag**:
-The game a **Game transfer** belongs to: poker, Kongkang, Slave, blackjack or other.
+The name of the game a **Game transfer** settles, typed freely by the **Player** (for example poker or Kongkang). Tags that differ only in letter case are the same game.
 _Avoid_: Category, game type
 
 **Tip**:
