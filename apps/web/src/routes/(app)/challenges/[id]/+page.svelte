@@ -217,7 +217,11 @@
     </div>
     <div class="rounded-card border border-border bg-surface p-4">
       <p class="text-sm text-muted">Entry fee</p>
-      <p class="text-base">{challenge.entryFee === 0 ? "Free" : `${challenge.entryFee.toLocaleString("en-US")} chips`}</p>
+      {#if challenge.entryFee === 0}
+        <p class="text-base">Free</p>
+      {:else}
+        <Amount value={challenge.entryFee} />
+      {/if}
     </div>
     <div class="rounded-card border border-border bg-surface p-4">
       <p class="text-sm text-muted">{isRace ? "Racers" : "Entrants"}</p>

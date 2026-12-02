@@ -80,7 +80,7 @@
 <form class="flex flex-col gap-3" onsubmit={submit} data-testid="typing-box">
   <div class="rounded-card border border-border bg-surface-2 p-4">
     <p class="mb-2 text-sm text-muted">Type this text exactly. Paste is blocked.</p>
-    <p class="select-none break-words font-display text-xl leading-relaxed" lang="th">{target}</p>
+    <p class="select-none break-words font-sans text-xl leading-relaxed" lang="th">{target}</p>
   </div>
 
   <textarea

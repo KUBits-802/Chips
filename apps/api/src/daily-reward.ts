@@ -13,9 +13,11 @@ import {
 } from "@chips/core";
 import { recordAuditEvent } from "./audit.ts";
 import type { Deps } from "./app.ts";
+import { adminGuard, memberGuard, playerGuard, type CurrentSession } from "./guards.ts";
 import type { Db, Tx } from "./db/client.ts";
-import { accounts, dailyClaims, dailyRewardConfig, dailyStreaks, type AccountRow } from "./db/schema.ts";
+import { accounts, dailyClaims, dailyRewardConfig, dailyStreaks } from "./db/schema.ts";
 import { getBalance, postTransaction, type PostError } from "./ledger.ts";
+import { allowWrite, clientIp } from "./rate-limit.ts";
 
 /** The wall clock. Tests pass their own through `Deps.now` so "now" can sit on either side of Bangkok midnight. */
 export type Clock = () => Date;
@@ -124,8 +126,6 @@ export const changeRewardConfig = async (
     return { before, after: input.config };
   });
 
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<{ account: AccountRow; sessionId: string } | null>;
-
 /**
  * Daily reward routes.
  *   GET  /api/daily-reward              member: the rates, and a Player's streak status (null for an Admin)
@@ -133,37 +133,14 @@ type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<{
  *   POST /api/admin/daily-reward/rates  admin: change base/step/cap with a Reason
  */
 export const dailyReward = (deps: Deps, currentSession: CurrentSession) => {
-  const { db } = deps;
+  const { db, valkey, keys } = deps;
   const now = deps.now ?? systemClock;
 
   return new Elysia({ name: "daily-reward" })
     .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-      player: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          const allowed = checkChipAction(session.account);
-          if (!allowed.ok) return status(403, { error: allowed.error.kind });
-          return session;
-        },
-      },
-      admin: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.role !== "admin" || session.account.status !== "active")
-            return status(403, { error: "forbidden" as const });
-          return session;
-        },
-      },
+      member: memberGuard(currentSession),
+      player: playerGuard(currentSession),
+      admin: adminGuard(currentSession),
     })
     .get(
       "/daily-reward",
@@ -176,7 +153,8 @@ export const dailyReward = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/daily-reward/claim",
-      async ({ account, status }) => {
+      async ({ account, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const claimed = await claimDailyReward(db, account.id, now());
         if (claimed.ok) return { amount: claimed.amount, status: claimed.status, balance: claimed.balance };
         // account_frozen / forbidden / not_approved are caught by the `player` guard; they only show here when a freeze races the request.

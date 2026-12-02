@@ -2,7 +2,6 @@ import { and, asc, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import {
   challengePhase,
-  checkChipAction,
   decideAttempt,
   decideJoin,
   decideRaceAttempt,
@@ -31,9 +30,8 @@ import { systemClock } from "./daily-reward.ts";
 import { notify, publish } from "./live.ts";
 import { postTransaction, getBalance, type PostError } from "./ledger.ts";
 import { currentSeason } from "./seasons.ts";
-
-type Session = { account: AccountRow; sessionId: string } | null;
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
+import { adminGuard, memberGuard, playerGuard, type CurrentSession } from "./guards.ts";
+import { allowWrite, clientIp } from "./rate-limit.ts";
 
 /** A refusal: HTTP status plus the error kind the web app words. */
 export type Refusal = { ok: false; code: 400 | 403 | 404 | 409; error: string };
@@ -526,8 +524,28 @@ const payWinnerAndSettle = async (
 };
 
 /**
- * The one refund path, shared by async settlement, the Live race and admin cancellation's cousin:
- * every paid Entry fee goes back from Escrow (one `challenge_refund` Transaction per entrant), no
+ * One entrant's refund: the paid Entry fee goes back from Escrow in one `challenge_refund`
+ * Transaction (an admin cancellation carries the Reason). False for a seat that never paid.
+ * The callers keep their own notifications and status changes.
+ */
+const refundEntrant = async (tx: Tx, c: ChallengeRow, e: EntrantRow, actorId: string, reason?: string): Promise<boolean> => {
+  if (e.transactionId === null) return false;
+  const posted = await postTransaction(tx, {
+    kind: "challenge_refund",
+    actorId,
+    ...(reason ? { reason } : {}),
+    entries: [
+      { account: { kind: "escrow" }, amount: -c.entryFee },
+      { account: { kind: "player", id: e.playerId }, amount: c.entryFee },
+    ],
+  });
+  if (!posted.ok) throw new Error(`challenge_refund failed for ${e.playerId}: ${posted.error.kind}`);
+  return true;
+};
+
+/**
+ * The one refund path, shared by async settlement and the Live race: every paid Entry fee goes
+ * back from Escrow (one `challenge_refund` Transaction per entrant, via `refundEntrant`), no
  * prize is paid, the Challenge is marked settled, and every entrant is told in the same transaction.
  */
 const refundEveryoneAndSettle = async (
@@ -539,21 +557,13 @@ const refundEveryoneAndSettle = async (
 ): Promise<SettleOutcome> => {
   let refunded = 0;
   for (const e of entrants) {
-    if (e.transactionId === null) continue;
-    const posted = await postTransaction(tx, {
-      kind: "challenge_refund",
-      actorId: c.createdBy,
-      entries: [
-        { account: { kind: "escrow" }, amount: -c.entryFee },
-        { account: { kind: "player", id: e.playerId }, amount: c.entryFee },
-      ],
-    });
-    if (!posted.ok) throw new Error(`challenge_refund failed for ${e.playerId}: ${posted.error.kind}`);
-    refunded += c.entryFee;
-    await notify(tx, e.playerId, {
-      kind: "challenge.result",
-      data: { challengeId: c.id, winner: null, refund: c.entryFee, ...(outcome === "no_accurate_attempt" ? { race: true } : {}) },
-    });
+    if (await refundEntrant(tx, c, e, c.createdBy)) {
+      refunded += c.entryFee;
+      await notify(tx, e.playerId, {
+        kind: "challenge.result",
+        data: { challengeId: c.id, winner: null, refund: c.entryFee, ...(outcome === "no_accurate_attempt" ? { race: true } : {}) },
+      });
+    }
   }
   await tx
     .update(challenges)
@@ -798,7 +808,11 @@ export const publishRaceProgress = (
     return { ok: true, value: { typed: rawTyped, total: event.data.total } };
   });
 
-/** An Admin cancels a Challenge with a Reason: status moves and every fee is refunded. */
+/**
+ * An Admin cancels a Challenge with a Reason: status moves and every fee is refunded. Works from
+ * the lobby and, for a Live race, mid-flight while `running` — same money rules either way. A
+ * settled Challenge is already decided and refuses (`challenge_closed`).
+ */
 export const cancelChallenge = (
   db: Db,
   adminId: string,
@@ -813,7 +827,8 @@ export const cancelChallenge = (
     const [c] = await tx.select().from(challenges).where(eq(challenges.id, challengeId)).for("update");
     if (!c) return refuse(404, "not_found");
     if (c.status === "cancelled") return refuse(409, "challenge_cancelled");
-    if (c.status !== "open") return refuse(409, "challenge_closed");
+    const cancellable = c.status === "open" || (c.mode === "race" && c.status === "running");
+    if (!cancellable) return refuse(409, "challenge_closed");
 
     const entrants = await tx
       .select({ entrantId: challengeEntrants.id, playerId: challengeEntrants.playerId, transactionId: challengeEntrants.transactionId })
@@ -824,18 +839,7 @@ export const cancelChallenge = (
 
     let refunded = 0;
     for (const e of entrants) {
-      if (e.transactionId === null) continue;
-      const posted = await postTransaction(tx, {
-        kind: "challenge_refund",
-        actorId: adminId,
-        reason: parsedReason.value,
-        entries: [
-          { account: { kind: "escrow" }, amount: -c.entryFee },
-          { account: { kind: "player", id: e.playerId }, amount: c.entryFee },
-        ],
-      });
-      if (!posted.ok) throw new Error(`challenge_refund failed for ${e.playerId}: ${posted.error.kind}`);
-      refunded += c.entryFee;
+      if (await refundEntrant(tx, c, e, adminId, parsedReason.value)) refunded += c.entryFee;
     }
 
     await tx
@@ -974,44 +978,21 @@ export const getChallenge = async (
 };
 
 /**
- * Challenge routes. Own guards (macros do not cross plugin boundaries):
- * `member` for reads, `player` for joining and attempts, `admin` for creating and cancelling.
- * The clock is `deps.now`, so tests can move time without sleeping.
+ * Challenge routes. Guards are the shared bodies from `guards.ts` (macros do not cross plugin
+ * boundaries): `member` for reads, `player` for joining and attempts, `admin` for creating and
+ * cancelling. The clock is `deps.now`, so tests can move time without sleeping.
  */
 export const challengeRoutes = (deps: Deps, currentSession: CurrentSession) => {
-  const { db } = deps;
+  const { db, valkey, keys } = deps;
   const clock = () => (deps.now ?? systemClock)();
   /** Housekeeping before a read or action; see `settleDueChallenges`. Never needed for correctness. */
   const sweep = (now: Date) => settleDueChallenges(db, now);
 
   return new Elysia({ name: "challenges" })
     .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-      player: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          const allowed = checkChipAction(session.account);
-          if (!allowed.ok) return status(403, { error: allowed.error.kind });
-          return session;
-        },
-      },
-      admin: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.role !== "admin" || session.account.status !== "active")
-            return status(403, { error: "forbidden" as const });
-          return session;
-        },
-      },
+      member: memberGuard(currentSession),
+      player: playerGuard(currentSession),
+      admin: adminGuard(currentSession),
     })
     .post(
       "/admin/challenges",
@@ -1070,7 +1051,8 @@ export const challengeRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/challenges/:id/join",
-      async ({ account, params, status }) => {
+      async ({ account, params, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const now = clock();
         await sweep(now);
         const joined = await joinChallenge(db, account.id, params.id, now);
@@ -1080,7 +1062,8 @@ export const challengeRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/challenges/:id/attempt",
-      async ({ account, params, body, status }) => {
+      async ({ account, params, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const now = clock();
         await sweep(now);
         const submitted = await submitAttempt(db, account.id, params.id, body, now);
@@ -1095,7 +1078,8 @@ export const challengeRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/challenges/:id/progress",
-      async ({ account, params, body, status }) => {
+      async ({ account, params, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const pinged = await publishRaceProgress(db, account.id, params.id, body.typed, clock());
         return pinged.ok ? pinged.value : status(pinged.code, { error: pinged.error });
       },

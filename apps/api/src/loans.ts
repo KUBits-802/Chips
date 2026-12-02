@@ -17,16 +17,15 @@ import {
   type LoanStatus,
 } from "@chips/core";
 import type { Deps } from "./app.ts";
+import { memberGuard, playerGuard, type CurrentSession } from "./guards.ts";
 import { recordAuditEvent } from "./audit.ts";
 import type { Db, Tx } from "./db/client.ts";
 import { accounts, loanRepayments, loans, type AccountRow, type LoanRow } from "./db/schema.ts";
 import { systemClock } from "./daily-reward.ts";
 import { postTransaction } from "./ledger.ts";
+import { allowWrite, clientIp } from "./rate-limit.ts";
 import { notify } from "./live.ts";
 import { currentSeason } from "./seasons.ts";
-
-type Session = { account: AccountRow; sessionId: string } | null;
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -466,7 +465,9 @@ export const closeSeasonLoans = async (tx: Tx, input: { seasonId: string; adminI
 // ---- Routes -----------------------------------------------------------------------------------
 
 /**
- * Loan routes (one `.use` in `createApi`).
+ * Loan routes (one `.use` in `createApi`). Guards are the shared bodies from `guards.ts`
+ * (macros do not cross plugin boundaries): `member` for reads, `player` for everything that
+ * moves chips.
  *   POST /api/loans                 player: offer a contract
  *   GET  /api/loans                 member: every contract, newest first
  *   GET  /api/loans/mine            member: {lent, borrowed}
@@ -478,33 +479,18 @@ export const closeSeasonLoans = async (tx: Tx, input: { seasonId: string; adminI
  * There is no route that edits terms.
  */
 export const loanRoutes = (deps: Deps, currentSession: CurrentSession) => {
-  const { db } = deps;
+  const { db, valkey, keys } = deps;
   const now = deps.now ?? systemClock;
 
   return new Elysia({ name: "loans" })
     .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-      /** Chip actions: active players only. 403 account_frozen | not_approved | forbidden. */
-      player: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          const allowed = checkChipAction(session.account);
-          if (!allowed.ok) return status(403, { error: allowed.error.kind });
-          return session;
-        },
-      },
+      member: memberGuard(currentSession),
+      player: playerGuard(currentSession),
     })
     .post(
       "/loans",
-      async ({ account, body, status }) => {
+      async ({ account, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const offered = await offerLoan(db, account.id, body, now());
         return offered.ok ? offered.value : status(offered.code, { error: offered.error });
       },
@@ -535,7 +521,8 @@ export const loanRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/loans/:id/sign",
-      async ({ params, account, body, status }) => {
+      async ({ params, account, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const signed = await signContract(db, params.id, account.id, body.username, now());
         return signed.ok ? signed.value : status(signed.code, { error: signed.error });
       },
@@ -543,7 +530,8 @@ export const loanRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/loans/:id/decline",
-      async ({ params, account, status }) => {
+      async ({ params, account, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const closed = await closeOffer(db, params.id, account.id, "decline", now());
         return closed.ok ? closed.value : status(closed.code, { error: closed.error });
       },
@@ -551,7 +539,8 @@ export const loanRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/loans/:id/cancel",
-      async ({ params, account, status }) => {
+      async ({ params, account, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const closed = await closeOffer(db, params.id, account.id, "cancel", now());
         return closed.ok ? closed.value : status(closed.code, { error: closed.error });
       },
@@ -559,7 +548,8 @@ export const loanRoutes = (deps: Deps, currentSession: CurrentSession) => {
     )
     .post(
       "/loans/:id/repay",
-      async ({ params, account, body, status }) => {
+      async ({ params, account, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const repaid = await repayLoan(db, params.id, account.id, body.amount, now());
         return repaid.ok ? repaid.value : status(repaid.code, { error: repaid.error });
       },

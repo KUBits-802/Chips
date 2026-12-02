@@ -71,7 +71,7 @@
     <section class="mt-6" aria-labelledby="recent-heading">
       <div class="mb-3 flex items-baseline justify-between">
         <h2 id="recent-heading" class="text-sm font-semibold text-muted">Recent activity</h2>
-        <a href="/history" class="flex min-h-11 items-center text-sm font-semibold text-text underline">All history</a>
+        <a href="/history" class="flex min-h-11 items-center text-sm font-semibold text-text underline">All activity</a>
       </div>
       {#if recent.length === 0}
         <EmptyState message="No chip movements yet." />

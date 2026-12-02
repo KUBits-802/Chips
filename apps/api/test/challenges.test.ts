@@ -348,6 +348,27 @@ describe("attempts", () => {
     expect(noTimings.status).toBe(200);
   });
 
+  test("a forged impossibly fast attempt is refused with nothing recorded", async () => {
+    const { body } = await create({ text: "forged claim", prize: 5, entryFee: 0, open: 0 });
+    const [row] = await env.db.select().from(challenges).where(eq(challenges.id, body.id));
+    clock = new Date(row!.opensAt.getTime() + 1000);
+    const carolBefore = await balanceOf(p("carol"));
+    expect((await join(p("carol"), body.id)).status).toBe(200);
+
+    // 12 code points claiming 100 ms is below the 50 ms/code-point floor: physically impossible.
+    const forged = await submit(p("carol"), body.id, "forged claim", 100);
+    expect([forged.status, (forged.body as AttemptBody & { error?: string }).error]).toEqual([400, "invalid_attempt"]);
+
+    const attempts = await env.db.select().from(challengeAttempts).where(eq(challengeAttempts.challengeId, body.id));
+    expect(attempts).toHaveLength(0);
+    expect(await balanceOf(p("carol"))).toBe(carolBefore);
+    // The seat is still there — carol may submit an honest attempt later.
+    const seat = await env.db.select().from(challengeEntrants).where(eq(challengeEntrants.challengeId, body.id));
+    expect(seat).toHaveLength(1);
+    // Clean up: an open challenge would block the season-end tests below.
+    expect((await cancel(body.id, "cleaning up")).status).toBe(200);
+  });
+
   test("admins see every attempt with its keystrokes; players see scores only", async () => {
     const adminView = await detail(adminCookie, feeChallenge);
     expect(adminView.status).toBe(200);

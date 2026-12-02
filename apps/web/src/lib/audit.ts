@@ -41,6 +41,12 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "chips.loan_repaid", label: "Loan repayment" },
   { value: "loan.repaid", label: "Loan fully repaid" },
   { value: "loan.written_off", label: "Loan written off" },
+  { value: "challenge.created", label: "Challenge created" },
+  { value: "challenge.joined", label: "Challenge joined" },
+  { value: "challenge.attempted", label: "Attempt submitted" },
+  { value: "challenge.settled", label: "Challenge settled" },
+  { value: "challenge.cancelled", label: "Challenge cancelled" },
+  { value: "race.started", label: "Race started" },
 ];
 
 /** Ledger Audit events (core `TRANSACTION_KINDS`): `{actor}` and `{subject}` are filled in. */
@@ -114,6 +120,20 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} cancelled a request to ${subject}`;
     case "request.expired":
       return `A request to ${subject} expired`;
+    case "challenge.created":
+      return `${actor} created a challenge`;
+    case "challenge.joined":
+      return `${actor} joined a challenge`;
+    case "challenge.attempted":
+      return `${actor} submitted an attempt`;
+    case "challenge.settled": {
+      if (e.payload.outcome === "won" && typeof e.payload.winner === "string") return `A challenge was settled — ${e.payload.winner} won`;
+      return `A challenge was settled and the entry fees went back`;
+    }
+    case "challenge.cancelled":
+      return `${actor} cancelled a challenge`;
+    case "race.started":
+      return `${actor} started a race`;
     default:
       if (chipEvents[e.kind]) return chipEvents[e.kind]!.replace("{actor}", actor).replace("{subject}", subject);
       return `${actor}: ${e.kind}`;

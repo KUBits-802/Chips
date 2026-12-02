@@ -444,3 +444,94 @@ describe("guards around starting and racing", () => {
     expect(await findLedgerDiscrepancies(env.db)).toEqual([]);
   });
 });
+
+describe("cancelling a race mid-flight", () => {
+  test("a cancelled running race refunds every racer, reveals nothing, and no longer blocks the season end", async () => {
+    // The previous describe ended its season; this one runs on a fresh one.
+    clock = new Date(START.getTime() + 10 * HOUR);
+    const r = await env.request("/api/admin/seasons/start", { json: { reason: "race cancel season", startingBalance: 1000 }, cookie: adminCookie });
+    expect(r.status).toBe(200);
+
+    const { body } = await createRace({ text: "ยกเลิกกลางทาง", prize: 40, entryFee: 10, timeLimitMs: 30_000 });
+    const race = body.id;
+    expect((await join(p("frank"), race)).status).toBe(200);
+    expect((await join(p("gina"), race)).status).toBe(200);
+    expect(await balanceOf(p("frank"))).toBe(990);
+    expect(await balanceOf(p("gina"))).toBe(990);
+    expect(await escrowBalance()).toBe(20);
+
+    const frankLive = env.openLive(p("frank").cookie);
+    const ginaLive = env.openLive(p("gina").cookie);
+    await Promise.all([frankLive.ready, ginaLive.ready]);
+
+    const { status } = await start(race);
+    expect(status).toBe(200);
+    const [row] = await env.db.select().from(challenges).where(eq(challenges.id, race));
+    expect(row!.status).toBe("running");
+
+    // Cancel during the countdown (well before the reveal moment).
+    clock = new Date(clock.getTime() + 500);
+    const cancelled = await env.request(`/api/admin/challenges/${race}/cancel`, { json: { reason: "the text was broken" }, cookie: adminCookie });
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toEqual({ refunded: 20, entrants: 2 });
+
+    // Both racers are made whole; nobody wins.
+    expect(await balanceOf(p("frank"))).toBe(1000);
+    expect(await balanceOf(p("gina"))).toBe(1000);
+    expect(await escrowBalance()).toBe(0);
+    const [after] = await env.db.select().from(challenges).where(eq(challenges.id, race));
+    expect(after!.status).toBe("cancelled");
+    expect(after!.cancelReason).toBe("the text was broken");
+    expect(after!.winnerId).toBeNull();
+    expect(after!.payoutTransactionId).toBeNull();
+
+    // Well past the start moment the reveal still never fires: no race.started event, no text.
+    clock = new Date(row!.startsAt!.getTime() + 1100);
+    await Bun.sleep(2500);
+    for (const live of [frankLive, ginaLive]) expect(live.events.some(isRaceStarted)).toBe(false);
+    const seen = await detail(adminCookie, race);
+    expect(seen.body).toMatchObject({ status: "cancelled", racePhase: null, text: null, winner: null });
+
+    // The cancelled race accepts no progress and no attempts.
+    const ping = await progress(p("frank"), race, 3);
+    expect([ping.status, ping.body.error]).toEqual([409, "challenge_cancelled"]);
+    const late = await attempt(p("frank"), race, "ยกเลิกกลางทาง");
+    expect([late.status, late.body.error]).toEqual([409, "challenge_cancelled"]);
+
+    // The bell tells each racer, carrying their refund.
+    const notes = await env.request("/api/notifications?limit=30", { cookie: p("gina").cookie });
+    const list = (await notes.json()) as { notifications: { kind: string; data: Record<string, unknown> }[] };
+    expect(list.notifications.find((x) => x.kind === "challenge.cancelled")?.data).toMatchObject({
+      challengeId: race,
+      reason: "the text was broken",
+      refund: 10,
+    });
+
+    // The cancelled race is no longer undecided, so the season can end.
+    const endR = await env.request("/api/admin/seasons/end", { json: { reason: "wrapping up" }, cookie: adminCookie });
+    expect(endR.status).toBe(200);
+    expect(await findLedgerDiscrepancies(env.db)).toEqual([]);
+    frankLive.close();
+    ginaLive.close();
+  });
+
+  test("an already-settled race still refuses cancellation", async () => {
+    clock = new Date(clock.getTime() + HOUR);
+    const r = await env.request("/api/admin/seasons/start", { json: { reason: "one more season", startingBalance: 1000 }, cookie: adminCookie });
+    expect(r.status).toBe(200);
+
+    const { body } = await createRace({ text: "จบแล้ว", prize: 10, entryFee: 5, timeLimitMs: 30_000 });
+    const race = body.id;
+    expect((await join(p("hank"), race)).status).toBe(200);
+    await start(race);
+    const [row] = await env.db.select().from(challenges).where(eq(challenges.id, race));
+    clock = new Date(row!.startsAt!.getTime() + 30_000 + 100);
+    // A read sweeps the race into its refund settlement first.
+    const seen = (await (await env.request("/api/challenges", { cookie: p("hank").cookie })).json()) as { challenges: RaceBody[] };
+    expect(seen.challenges.find((c) => c.id === race)!.status).toBe("settled");
+
+    const late = await env.request(`/api/admin/challenges/${race}/cancel`, { json: { reason: "too late" }, cookie: adminCookie });
+    expect([late.status, await errorOf(late)]).toEqual([409, "challenge_closed"]);
+    expect(await findLedgerDiscrepancies(env.db)).toEqual([]);
+  });
+});

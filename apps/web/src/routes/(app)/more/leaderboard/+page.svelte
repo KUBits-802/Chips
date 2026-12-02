@@ -79,8 +79,8 @@
 
   const pill = (active: boolean): string =>
     active
-      ? "min-h-9 shrink-0 rounded-full border border-felt bg-felt px-3 text-sm font-semibold text-text"
-      : "min-h-9 shrink-0 rounded-full border border-border bg-surface px-3 text-sm font-semibold text-muted hover:bg-surface-2";
+      ? "min-h-11 shrink-0 rounded-full border border-felt bg-felt px-3 text-sm font-semibold text-text"
+      : "min-h-11 shrink-0 rounded-full border border-border bg-surface px-3 text-sm font-semibold text-muted hover:bg-surface-2";
 </script>
 
 <PageHeading title="Leaderboard" />

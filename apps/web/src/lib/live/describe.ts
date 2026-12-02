@@ -34,7 +34,7 @@ export const describeNotification = (n: NotificationView): Described => {
     case "loan.repayment":
       return { title: `${n.data.from} repaid ${formatChips(n.data.amount)} chips`, detail: `${formatChips(n.data.remaining)} still owed.`, tone: "default" };
     case "loan.repaid":
-      return { title: `${n.data.from} fully repaid your loan`, detail: `${formatChips(n.data.amount)} chips. The debt is closed.`, tone: "gold" };
+      return { title: `${n.data.from} fully repaid your loan`, detail: `${formatChips(n.data.amount)} chips. Nothing left to repay.`, tone: "gold" };
     case "loan.written_off":
       return { title: `Your loan with ${n.data.from} was written off`, detail: `${formatChips(n.data.remaining)} chips went unpaid.`, tone: "default" };
     case "request.received": {

@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { groupTagBoards, overallNets, rankBoard, type TagNetRow } from "@chips/core";
+import { playersWithBalances } from "./accounts.ts";
 import type { Deps } from "./app.ts";
+import { memberGuard, type CurrentSession } from "./guards.ts";
 import type { Db } from "./db/client.ts";
-import { accounts, challenges, dailyStreaks, ledgerBalances, type AccountRow } from "./db/schema.ts";
+import { accounts, challenges, dailyStreaks } from "./db/schema.ts";
 import { currentSeason, toSeasonView, type SeasonView } from "./seasons.ts";
 import type { Keys, Valkey } from "./valkey.ts";
 
@@ -21,9 +23,6 @@ import type { Keys, Valkey } from "./valkey.ts";
  *
  * The last three are plain Postgres queries; only the Balance board is cached.
  */
-
-type Session = { account: AccountRow; sessionId: string } | null;
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
 
 /** One ranked row of any board. `score` is the board's sort key (Balance, net, wins or longest Streak). */
 export type BoardRowView = {
@@ -72,17 +71,8 @@ type BalanceRow = { readonly playerId: string; readonly username: string; readon
 
 /** Every Player that holds (or could hold) a Balance, with their cached Balance — the same population the Final standings snapshot. */
 const playerBalances = async (db: Db): Promise<BalanceRow[]> => {
-  const rows = await db
-    .select({
-      playerId: accounts.id,
-      username: accounts.username,
-      balance: sql<number>`coalesce(${ledgerBalances.balance}, 0)::float8`,
-    })
-    .from(accounts)
-    .leftJoin(ledgerBalances, eq(ledgerBalances.account, sql`${accounts.id}::text`))
-    .where(and(eq(accounts.role, "player"), inArray(accounts.status, ["active", "frozen"])))
-    .orderBy(asc(accounts.id));
-  return rows.map((r) => ({ playerId: r.playerId, username: r.username, balance: Number(r.balance) }));
+  const rows = await playersWithBalances(db).orderBy(asc(accounts.id));
+  return rows.map((r) => ({ playerId: r.id, username: r.username, balance: Number(r.balance) }));
 };
 
 /** Greatest id across ledger entries and audit events: bump on every Balance or board-population change. */
@@ -233,8 +223,8 @@ export const streakBoard = async (db: Db, limit: number): Promise<BoardRowView[]
 };
 
 /**
- * Leaderboard routes. Own guard (macros do not cross plugin boundaries): `member` for reads —
- * every signed-in approved account may look at every board.
+ * Leaderboard routes. Guard is the shared body from `guards.ts` (macros do not cross plugin
+ * boundaries): `member` for reads — every signed-in approved account may look at every board.
  */
 export const leaderboardRoutes = (deps: Deps, currentSession: CurrentSession) => {
   const { db, valkey, keys } = deps;
@@ -242,16 +232,7 @@ export const leaderboardRoutes = (deps: Deps, currentSession: CurrentSession) =>
   const query = t.Object({ limit: t.Optional(t.Numeric({ minimum: 1, maximum: DEFAULT_BOARD_LIMIT })) });
 
   return new Elysia({ name: "leaderboards" })
-    .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-    })
+    .macro({ member: memberGuard(currentSession) })
     /** The current Balance ranking (a Valkey read cache of Postgres; rebuilt on any version miss). */
     .get(
       "/leaderboard/balance",

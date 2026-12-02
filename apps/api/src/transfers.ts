@@ -2,13 +2,12 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import { checkChipAction, move, parseTransferInput, type PlayerTransferKind, type TransferInput } from "@chips/core";
 import type { Deps } from "./app.ts";
+import { memberGuard, playerGuard, type CurrentSession } from "./guards.ts";
 import type { Db, Tx } from "./db/client.ts";
-import { accounts, type AccountRow } from "./db/schema.ts";
+import { accounts } from "./db/schema.ts";
 import { postTransaction } from "./ledger.ts";
+import { allowWrite, clientIp } from "./rate-limit.ts";
 import { notify, publishFeed } from "./live.ts";
-
-type Session = { account: AccountRow; sessionId: string } | null;
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
 
 type SendError =
   | { code: 400; error: "cannot_send_to_self" | "recipient_is_admin" | "invalid_amount" | "game_tag_required" | "game_tag_not_allowed" }
@@ -171,35 +170,21 @@ export const suggestGameTags = async (db: Db, prefix: string, limit = 20): Promi
 
 /**
  * Transfers, tips and game transfers, the tip feed, and Game tag suggestions.
- * Own guards (macros do not cross plugin boundaries): `member` for reads, `player` for sending.
+ * Guards are the shared bodies from `guards.ts` (macros do not cross plugin boundaries):
+ * `member` for reads, `player` for sending.
  */
 export const transfers = (deps: Deps, currentSession: CurrentSession) => {
-  const { db } = deps;
+  const { db, valkey, keys } = deps;
 
   return new Elysia({ name: "transfers" })
     .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-      /** Chip actions: active players only. 403 account_frozen | not_approved | forbidden. */
-      player: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          const allowed = checkChipAction(session.account);
-          if (!allowed.ok) return status(403, { error: allowed.error.kind });
-          return session;
-        },
-      },
+      member: memberGuard(currentSession),
+      player: playerGuard(currentSession),
     })
     .post(
       "/transfers",
-      async ({ account, body, status }) => {
+      async ({ account, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const input = parseTransferInput(body);
         if (!input.ok) return status(400, { error: input.error.kind });
         if (input.value.to === account.username) return status(400, { error: "cannot_send_to_self" as const });

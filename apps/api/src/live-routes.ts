@@ -1,14 +1,11 @@
 import { Elysia, t } from "elysia";
 import type { LiveEvent } from "@chips/core";
 import type { Deps } from "./app.ts";
+import { memberGuard, type CurrentSession } from "./guards.ts";
 import { runRaceTicks } from "./challenges.ts";
 import { systemClock } from "./daily-reward.ts";
-import type { AccountRow } from "./db/schema.ts";
 import { getBalance } from "./ledger.ts";
 import { createLiveHub, listNotifications, markNotificationsRead, unreadCount } from "./live.ts";
-
-type Session = { account: AccountRow; sessionId: string } | null;
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
 
 /** Removes a socket from the hub when it closes. */
 const closers = new WeakMap<object, () => void>();
@@ -38,16 +35,7 @@ export const liveRoutes = (deps: Deps, currentSession: CurrentSession) => {
       raceTicker = null;
       void hub.stop();
     })
-    .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-    })
+    .macro({ member: memberGuard(currentSession) })
     .ws("/live", {
       member: true,
       async open(ws) {

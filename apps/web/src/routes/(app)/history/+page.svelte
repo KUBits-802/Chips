@@ -35,7 +35,7 @@
   onMount(() => load());
 </script>
 
-<PageHeading title="History" />
+<PageHeading title="Activity" />
 <ErrorText message={error} />
 {#if !entries && !error}
   <LoadingState rows={4} />

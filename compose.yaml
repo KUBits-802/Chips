@@ -25,8 +25,9 @@ services:
 
   postgres:
     image: docker.io/library/postgres:17-alpine
-    # Dev/test only: skip durable writes so test runs (a fresh database each) don't stall on disk.
-    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    # Durable by default: this file is the deployment compose file, and the ledger is the single
+    # source of truth, so Postgres keeps its normal fsync/synchronous_commit/full_page_writes
+    # behaviour. Dev/test speed-ups live in the compose.dev.yaml override.
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-chips}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chips}

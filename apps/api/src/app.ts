@@ -1,10 +1,11 @@
 import { Elysia, t } from "elysia";
-import { checkChipAction, isAuditKind, normalizeUsername, parseLoginInput, parseReason, parseSignupInput } from "@chips/core";
+import { isAuditKind, normalizeUsername, parseLoginInput, parseReason, parseSignupInput } from "@chips/core";
 import { listAuditEvents } from "./audit.ts";
 import { findAccountById, findAccountByUsername } from "./accounts.ts";
 import type { Db } from "./db/client.ts";
 import { getBalance, listHistory } from "./ledger.ts";
-import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
+import { allowSignup, allowWrite, checkLogin, clearLoginFailures, clientIp, recordLoginFailure } from "./rate-limit.ts";
+import { adminGuard, authGuard, memberGuard, playerGuard, type CurrentSession } from "./guards.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
 import { adminAccounts, statusReason } from "./admin-accounts.ts";
 import { liveRoutes } from "./live-routes.ts";
@@ -41,15 +42,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Verifying against this when the username is unknown keeps timing similar.
 const DUMMY_HASH = await Bun.password.hash("not-a-real-password");
 
-const clientIp = (request: Request): string =>
-  request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-
 /** The typed API surface. Eden Treaty's `App` type comes from this, not from `createApp`. */
 export const createApi = (deps: Deps) => {
   const { db, valkey, keys } = deps;
 
   /** The session behind the cookie, or null. A rejected account never has one. */
-  const currentSession = async (cookie: Record<string, { value?: unknown }>) => {
+  const currentSession: CurrentSession = async (cookie) => {
     const sessionId = cookie[SESSION_COOKIE]?.value;
     const accountId = typeof sessionId === "string" ? await lookupSession(valkey, keys, sessionId) : null;
     const account = accountId ? await findAccountById(db, accountId) : undefined;
@@ -92,45 +90,13 @@ export const createApi = (deps: Deps) => {
   return new Elysia({ prefix: "/api" })
     .macro({
       /**
-       * Route guards, weakest to strongest. Each gives the handler `account` and `sessionId`.
-       *   auth:   any signed-in account except a rejected one (401 otherwise). Pending and frozen pass.
-       *   member: approved accounts only: admins, active and frozen players (403 not_approved).
-       *   admin:  active admins only (403 forbidden).
+       * Route guards, weakest to strongest. Each gives the handler `account` and `sessionId`
+       * — the shared bodies from `guards.ts`, since macros do not cross plugin boundaries.
        */
-      auth: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          return session;
-        },
-      },
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-      /** Chip actions: active players only. 403 account_frozen | not_approved | forbidden (admins hold no chips). */
-      player: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          const allowed = checkChipAction(session.account);
-          if (!allowed.ok) return status(403, { error: allowed.error.kind });
-          return session;
-        },
-      },
-      admin: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.role !== "admin" || session.account.status !== "active")
-            return status(403, { error: "forbidden" as const });
-          return session;
-        },
-      },
+      auth: authGuard(currentSession),
+      member: memberGuard(currentSession),
+      player: playerGuard(currentSession),
+      admin: adminGuard(currentSession),
     })
     .post(
       "/auth/login",
@@ -286,7 +252,8 @@ export const createApi = (deps: Deps) => {
     /** End the current Season (one database transaction; see `endSeason`). */
     .post(
       "/admin/seasons/end",
-      async ({ account, body, status }) => {
+      async ({ account, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const ended = await endSeason(db, { adminId: account.id, reason: body.reason, now: (deps.now ?? systemClock)() });
         if (ended.ok) return ended.value;
         switch (ended.error.kind) {
@@ -302,7 +269,8 @@ export const createApi = (deps: Deps) => {
     )
     .post(
       "/admin/seasons/start",
-      async ({ account, body, status }) => {
+      async ({ account, body, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const started = await startSeason(db, {
           adminId: account.id,
           reason: body.reason,

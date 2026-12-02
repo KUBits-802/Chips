@@ -14,6 +14,8 @@ export type Keys = {
   readonly accountSessions: (accountId: string) => string;
   readonly loginFailures: (subject: string) => string;
   readonly signupAttempts: (ip: string) => string;
+  /** The write-rate counter per (client address, account). See `allowWrite`. */
+  readonly writeAttempts: (ip: string, accountId: string) => string;
   /** Pub-sub channel that carries live events between app instances. */
   readonly liveChannel: string;
   /** Balance Leaderboard sorted set: member = player id, score = Balance. A read cache of Postgres. */
@@ -29,6 +31,7 @@ export const keysWithPrefix = (prefix: string): Keys => ({
   accountSessions: (accountId) => `${prefix}account-sessions:${accountId}`,
   loginFailures: (subject) => `${prefix}ratelimit:login:${subject}`,
   signupAttempts: (ip) => `${prefix}ratelimit:signup:${ip}`,
+  writeAttempts: (ip, accountId) => `${prefix}ratelimit:write:${ip}:${accountId}`,
   liveChannel: `${prefix}live`,
   balanceBoard: `${prefix}leaderboard:balance`,
   balanceBoardNames: `${prefix}leaderboard:balance:names`,

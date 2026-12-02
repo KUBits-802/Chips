@@ -253,4 +253,17 @@ describe("parseAttemptInput", () => {
     const many = Array.from({ length: 20_001 }, (_, i) => ({ at: i }));
     expect(parseAttemptInput({ text: "ก้", keystrokes: many, durationMs: 1_000_000 }).ok).toBe(false);
   });
+
+  test("the duration must be at least 50 ms per typed code point (a physical floor)", () => {
+    // 19 code points claim 100 ms ≈ 11 400 WPM: physically impossible, so a forged claim is refused.
+    expect(parseAttemptInput({ text: "The quick brown fox", durationMs: 100 })).toEqual({ ok: false, error: { kind: "invalid_attempt" } });
+    // Exactly the floor (19 × 50 ms) is accepted.
+    expect(parseAttemptInput({ text: "The quick brown fox", durationMs: 950 }).ok).toBe(true);
+    // An honest half-minute attempt is far above any floor: fine.
+    const honest = parseAttemptInput({ text: "The quick brown fox", durationMs: 30_000 });
+    expect(honest.ok).toBe(true);
+    // The floor is judged by code points, not UTF-16 units: 👍 is one code point, one floor step.
+    expect(parseAttemptInput({ text: "👍", durationMs: 49 }).ok).toBe(false);
+    expect(parseAttemptInput({ text: "👍", durationMs: 50 }).ok).toBe(true);
+  });
 });

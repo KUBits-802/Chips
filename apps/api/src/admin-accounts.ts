@@ -10,10 +10,10 @@ import {
   type FreezeError,
   type Result,
 } from "@chips/core";
-import { recordAuditEvent } from "./audit.ts";
-import type { Deps } from "./app.ts";
+import { adminGuard, type CurrentSession } from "./guards.ts";
+import { recordAuditEvent } from "./audit.ts";import type { Deps } from "./app.ts";
 import type { Db } from "./db/client.ts";
-import { accounts, auditEvents, type AccountRow } from "./db/schema.ts";
+import { accounts, auditEvents } from "./db/schema.ts";
 import { destroyAccountSessions } from "./sessions.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,12 +59,10 @@ const applyFreeze = (
 
 /**
  * Admin account controls: list accounts, freeze, unfreeze, reset a password, create an admin.
- * `currentSession` is the app's cookie-to-account lookup.
+ * `currentSession` is the app's cookie-to-account lookup; the `admin` guard is the shared body
+ * from `guards.ts` (macros do not cross plugin boundaries).
  */
-export const adminAccounts = (
-  deps: Deps,
-  currentSession: (cookie: Record<string, { value?: unknown }>) => Promise<{ account: AccountRow; sessionId: string } | null>,
-) => {
+export const adminAccounts = (deps: Deps, currentSession: CurrentSession) => {
   const { db, valkey, keys } = deps;
 
   const parseTarget = (id: string, rawReason: string): ReasonFailure | NotFound | { ok: true; reason: string } => {
@@ -74,17 +72,7 @@ export const adminAccounts = (
   };
 
   return new Elysia({ name: "admin-accounts" })
-    .macro({
-      admin: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.role !== "admin" || session.account.status !== "active")
-            return status(403, { error: "forbidden" as const });
-          return session;
-        },
-      },
-    })
+    .macro({ admin: adminGuard(currentSession) })
     .get(
       "/admin/accounts",
       () =>

@@ -5,5 +5,5 @@ import { formatChips, toast } from "#lib/ui/index.ts";
  * HOOK for the 3D scene, same as `celebrateClaim`: replace the body, callers do not change.
  */
 export const celebrateRepaid = ({ lender, totalOwed }: { lender: string; totalOwed: number }): void => {
-  toast("Loan fully repaid", { tone: "gold", description: `${formatChips(totalOwed)} chips back to ${lender}. The debt is closed.` });
+  toast("Loan fully repaid", { tone: "gold", description: `${formatChips(totalOwed)} chips back to ${lender}. Fully repaid.` });
 };

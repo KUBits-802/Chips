@@ -12,16 +12,15 @@ import {
   type ShareStatus,
 } from "@chips/core";
 import type { Deps } from "./app.ts";
+import { memberGuard, playerGuard, type CurrentSession } from "./guards.ts";
 import { recordAuditEvent } from "./audit.ts";
 import type { Db, Tx } from "./db/client.ts";
-import { accounts, paymentRequests, paymentRequestShares, type AccountRow } from "./db/schema.ts";
+import { accounts, paymentRequests, paymentRequestShares } from "./db/schema.ts";
 import { systemClock } from "./daily-reward.ts";
+import { allowWrite, clientIp } from "./rate-limit.ts";
 import { notify } from "./live.ts";
 import { currentSeason } from "./seasons.ts";
 import { sendChipsIn } from "./transfers.ts";
-
-type Session = { account: AccountRow; sessionId: string } | null;
-type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
 
 /** A refusal: HTTP status plus the error kind the web app words. */
 export type Refusal = { ok: false; code: 400 | 403 | 404 | 409; error: string };
@@ -407,40 +406,29 @@ export const listMine = async (db: Db, requesterId: string, now: Date, limit = 2
 };
 
 /**
- * Payment request routes. Own guards (macros do not cross plugin boundaries):
- * `member` for reads, `player` (active players only) for everything that changes a request.
- * The clock is `deps.now`, so tests can move time without sleeping.
+ * Payment request routes. Guards are the shared bodies from `guards.ts` (macros do not cross
+ * plugin boundaries): `member` for reads, `player` (active players only) for everything that
+ * changes a request. The clock is `deps.now`, so tests can move time without sleeping.
  */
 export const paymentRequestRoutes = (deps: Deps, currentSession: CurrentSession) => {
-  const { db } = deps;
+  const { db, valkey, keys } = deps;
   const clock = () => (deps.now ?? systemClock)();
 
   /** Housekeeping before a read or action; see `expireDueShares`. Never needed for correctness. */
   const sweep = (now: Date) => db.transaction((tx) => expireDueShares(tx, now));
 
+  /** The write budget shared by every state-changing request route. */
+  const allowed = (ip: string, accountId: string) => allowWrite(valkey, keys, ip, accountId);
+
   return new Elysia({ name: "payment-requests" })
     .macro({
-      member: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
-          return session;
-        },
-      },
-      player: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          const allowed = checkChipAction(session.account);
-          if (!allowed.ok) return status(403, { error: allowed.error.kind });
-          return session;
-        },
-      },
+      member: memberGuard(currentSession),
+      player: playerGuard(currentSession),
     })
     .post(
       "/requests",
-      async ({ account, body, status }) => {
+      async ({ account, body, request, status }) => {
+        if (!(await allowed(clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const input = parseRequestInput(body, account.username);
         if (!input.ok) return status(400, { error: input.error.kind });
         const now = clock();
@@ -476,7 +464,8 @@ export const paymentRequestRoutes = (deps: Deps, currentSession: CurrentSession)
     )
     .post(
       "/requests/shares/:id/pay",
-      async ({ account, params, status }) => {
+      async ({ account, params, request, status }) => {
+        if (!(await allowed(clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const now = clock();
         await sweep(now);
         const done = await payShare(db, now, account.id, params.id);
@@ -486,7 +475,8 @@ export const paymentRequestRoutes = (deps: Deps, currentSession: CurrentSession)
     )
     .post(
       "/requests/shares/:id/decline",
-      async ({ account, params, status }) => {
+      async ({ account, params, request, status }) => {
+        if (!(await allowed(clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const now = clock();
         await sweep(now);
         const done = await declineShare(db, now, account.id, params.id);
@@ -496,7 +486,8 @@ export const paymentRequestRoutes = (deps: Deps, currentSession: CurrentSession)
     )
     .post(
       "/requests/shares/:id/cancel",
-      async ({ account, params, status }) => {
+      async ({ account, params, request, status }) => {
+        if (!(await allowed(clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const now = clock();
         await sweep(now);
         const done = await cancelShare(db, now, account.id, params.id);
@@ -506,7 +497,8 @@ export const paymentRequestRoutes = (deps: Deps, currentSession: CurrentSession)
     )
     .post(
       "/requests/:id/cancel",
-      async ({ account, params, status }) => {
+      async ({ account, params, request, status }) => {
+        if (!(await allowed(clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const now = clock();
         await sweep(now);
         const done = await cancelRequest(db, now, account.id, params.id);

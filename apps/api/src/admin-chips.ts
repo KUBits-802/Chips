@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { Elysia, t } from "elysia";
 import {
   isTransactionKind,
@@ -10,9 +10,12 @@ import {
   type TransactionCommand,
 } from "@chips/core";
 import type { Deps } from "./app.ts";
+import { adminGuard, type CurrentSession } from "./guards.ts";
 import type { Db, Tx } from "./db/client.ts";
-import { accounts, ledgerBalances, ledgerEntries, ledgerTransactions, type AccountRow } from "./db/schema.ts";
+import { accounts, ledgerEntries, ledgerTransactions, type AccountRow } from "./db/schema.ts";
+import { playersWithBalances } from "./accounts.ts";
 import { postTransaction, type PostError, type PostedTransaction } from "./ledger.ts";
+import { allowWrite, clientIp } from "./rate-limit.ts";
 import { currentSeason } from "./seasons.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -108,13 +111,11 @@ export type TransactionView = {
 
 /**
  * Admin chip control: Grant, Removal, Reversal, plus the reads the admin screens need.
- * `currentSession` is the app's cookie-to-account lookup (macros do not cross plugin boundaries).
+ * `currentSession` is the app's cookie-to-account lookup; the `admin` guard is the shared
+ * body from `guards.ts` (macros do not cross plugin boundaries).
  */
-export const adminChips = (
-  deps: Deps,
-  currentSession: (cookie: Record<string, { value?: unknown }>) => Promise<{ account: AccountRow; sessionId: string } | null>,
-) => {
-  const { db } = deps;
+export const adminChips = (deps: Deps, currentSession: CurrentSession) => {
+  const { db, valkey, keys } = deps;
 
   const listTransactions = async (options: { before?: number; limit: number; player?: string }) => {
     const before = options.before === undefined ? sql`` : sql`and s.seq < ${options.before}`;
@@ -173,28 +174,13 @@ export const adminChips = (
   };
 
   return new Elysia({ name: "admin-chips" })
-    .macro({
-      admin: {
-        async resolve({ cookie, status }) {
-          const session = await currentSession(cookie);
-          if (!session) return status(401, { error: "unauthenticated" as const });
-          if (session.account.role !== "admin" || session.account.status !== "active")
-            return status(403, { error: "forbidden" as const });
-          return session;
-        },
-      },
-    })
+    .macro({ admin: adminGuard(currentSession) })
     /** Approved Players with their Balance, for the admin pickers. Admins and pending signups are left out. */
     .get(
       "/admin/players",
       async () => {
-        const rows = await db
-          .select({ id: accounts.id, username: accounts.username, status: accounts.status, balance: ledgerBalances.balance })
-          .from(accounts)
-          .leftJoin(ledgerBalances, eq(ledgerBalances.account, sql`${accounts.id}::text`))
-          .where(and(eq(accounts.role, "player"), inArray(accounts.status, ["active", "frozen"])))
-          .orderBy(asc(accounts.username));
-        return rows.map((r) => ({ ...r, status: r.status as "active" | "frozen", balance: r.balance ?? 0 }));
+        const rows = await playersWithBalances(db).orderBy(asc(accounts.username));
+        return rows.map((r) => ({ id: r.id, username: r.username, status: r.status as "active" | "frozen", balance: r.balance }));
       },
       { admin: true },
     )
@@ -218,7 +204,8 @@ export const adminChips = (
     )
     .post(
       "/admin/chips/grant",
-      async ({ body, account, status }) => {
+      async ({ body, account, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const target = await findTarget(db, body.playerId);
         if ("failure" in target) return status(target.failure.code, { error: target.failure.error });
         const outcome = await postCommand(
@@ -232,7 +219,8 @@ export const adminChips = (
     )
     .post(
       "/admin/chips/remove",
-      async ({ body, account, status }) => {
+      async ({ body, account, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         const target = await findTarget(db, body.playerId);
         if ("failure" in target) return status(target.failure.code, { error: target.failure.error });
         const outcome = await postCommand(
@@ -246,7 +234,8 @@ export const adminChips = (
     )
     .post(
       "/admin/transactions/:id/reverse",
-      async ({ params, body, account, status }) => {
+      async ({ params, body, account, request, status }) => {
+        if (!(await allowWrite(valkey, keys, clientIp(request), account.id))) return status(429, { error: "too_many_attempts" as const });
         if (!UUID.test(params.id)) return status(404, { error: "not_found" as const });
         const outcome = await db.transaction(async (tx): Promise<Outcome> => {
           // The row lock makes two racing reversals of one Transaction take turns; the unique index on reverses_id is the backstop.

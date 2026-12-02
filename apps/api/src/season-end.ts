@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import { err, move, ok, planSeasonEnd, rankStandings, type Result, type SeasonEndError } from "@chips/core";
+import { playersWithBalances } from "./accounts.ts";
 import { recordAuditEvent } from "./audit.ts";
 import { countOpenChallenges, settleDueChallenges } from "./challenges.ts";
 import type { Db, Tx } from "./db/client.ts";
-import { accounts, ledgerBalances, loans, paymentRequestShares, seasons, seasonStandings } from "./db/schema.ts";
+import { loans, paymentRequestShares, seasons, seasonStandings, accounts } from "./db/schema.ts";
 import { postTransaction } from "./ledger.ts";
 import { closeSeasonLoans } from "./loans.ts";
 import { cancelAllPendingRequests } from "./payment-requests.ts";
@@ -82,13 +83,10 @@ export const endSeason = async (
     if (!blocked.ok) return blocked;
 
     // Players who hold (or could hold) a Balance: approved accounts, frozen ones included.
-    const rows = await tx
-      .select({ playerId: accounts.id, username: accounts.username, balance: sql<number>`coalesce(${ledgerBalances.balance}, 0)::float8` })
-      .from(accounts)
-      .leftJoin(ledgerBalances, eq(ledgerBalances.account, sql`${accounts.id}::text`))
-      .where(and(eq(accounts.role, "player"), inArray(accounts.status, ["active", "frozen"])))
-      .orderBy(asc(accounts.id));
-    const standings = rankStandings(rows.map((r) => ({ ...r, balance: Number(r.balance) })));
+    const rows = await playersWithBalances(tx).orderBy(asc(accounts.id));
+    const standings = rankStandings(
+      rows.map((r) => ({ playerId: r.id, username: r.username, balance: Number(r.balance) })),
+    );
     if (standings.length > 0) {
       await tx.insert(seasonStandings).values(
         standings.map((s) => ({ seasonId: season.id, playerId: s.playerId, username: s.username, rank: s.rank, finalBalance: s.balance })),

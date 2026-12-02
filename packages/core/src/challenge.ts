@@ -137,6 +137,12 @@ export const MAX_CHALLENGE_TEXT = 5_000;
 export const MAX_KEYSTROKES = 20_000;
 /** One day of typing is the longest duration accepted. */
 export const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
+/**
+ * A physical floor: no human types a code point in under 50 ms sustained (≈240 WPM ceiling).
+ * An async attempt claiming less per code point is forged — the duration is client-claimed,
+ * so this is the one check that keeps a falsified clock from beating everyone.
+ */
+export const MIN_MS_PER_CODE_POINT = 50;
 
 export type ChallengeInput = {
   readonly text: string;
@@ -219,7 +225,9 @@ const parseKeystrokes = (raw: unknown, durationMs: number): Result<Keystroke[], 
 
 /**
  * Parse a Player's attempt body. The text is taken exactly as typed (no trimming: a trailing
- * space is a miss). Keystroke timings are validated but never re-ordered or cleaned.
+ * space is a miss). Keystroke timings are validated but never re-ordered or cleaned. The
+ * duration is client-claimed, so it must clear a physical floor of 50 ms per typed code
+ * point — fast enough never to touch an honest attempt, slow enough to refuse a forgery.
  */
 export const parseAttemptInput = (raw: { text: unknown; keystrokes?: unknown; durationMs: unknown }): Result<AttemptInput, AttemptInputError> => {
   if (typeof raw.text !== "string" || raw.text.length === 0) return err({ kind: "invalid_attempt" });
@@ -227,6 +235,8 @@ export const parseAttemptInput = (raw: { text: unknown; keystrokes?: unknown; du
   if (typeof raw.durationMs !== "number" || !Number.isSafeInteger(raw.durationMs) || raw.durationMs < 1 || raw.durationMs > MAX_DURATION_MS) {
     return err({ kind: "invalid_attempt" });
   }
+  const floorMs = Array.from(raw.text).length * MIN_MS_PER_CODE_POINT;
+  if (raw.durationMs < floorMs) return err({ kind: "invalid_attempt" });
   const keystrokes = parseKeystrokes(raw.keystrokes, raw.durationMs);
   if (!keystrokes.ok) return keystrokes;
   return ok({ text: raw.text, keystrokes: keystrokes.value, durationMs: raw.durationMs });

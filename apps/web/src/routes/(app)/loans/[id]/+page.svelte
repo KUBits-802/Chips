@@ -213,7 +213,7 @@
     {/if}
 
     <section aria-labelledby="history-heading">
-      <h2 id="history-heading" class="mb-3 text-sm font-semibold text-muted">Repayment history</h2>
+      <h2 id="history-heading" class="mb-3 text-sm font-semibold text-muted">Repayment activity</h2>
       {#if loan.repayments.length === 0}
         <p class="rounded-card border border-border bg-surface p-4 text-muted">No repayments yet.</p>
       {:else}

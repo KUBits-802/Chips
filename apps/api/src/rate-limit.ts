@@ -42,3 +42,23 @@ export const allowSignup = async (valkey: Valkey, keys: Keys, ip: string): Promi
 export const clearLoginFailures = async (valkey: Valkey, keys: Keys, username: string): Promise<void> => {
   await valkey.del(keys.loginFailures(`user:${username}`));
 };
+
+export const WRITE_LIMIT_PER_WINDOW = 120;
+export const WRITE_WINDOW_SECONDS = 60;
+
+/**
+ * One slot in the write budget per (client address, account): a fixed generous window sized
+ * well above any honest session — the race progress pings alone can fire several a second —
+ * so only a flood meets it. Returns false once over the limit (the route answers 429
+ * `too_many_attempts`).
+ */
+export const allowWrite = async (valkey: Valkey, keys: Keys, ip: string, accountId: string): Promise<boolean> => {
+  const key = keys.writeAttempts(ip, accountId);
+  const count = await valkey.incr(key);
+  if (count === 1) await valkey.expire(key, WRITE_WINDOW_SECONDS);
+  return count <= WRITE_LIMIT_PER_WINDOW;
+};
+
+/** The client address behind the (reverse) proxy, or "unknown". */
+export const clientIp = (request: Request): string =>
+  request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
