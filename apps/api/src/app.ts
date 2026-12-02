@@ -1,9 +1,11 @@
 import { Elysia, t } from "elysia";
-import { parseLoginInput } from "@chips/core";
+import { isAuditKind, normalizeUsername, parseLoginInput, parseReason, parseSignupInput } from "@chips/core";
+import { listAuditEvents } from "./audit.ts";
 import { findAccountById, findAccountByUsername } from "./accounts.ts";
 import type { Db } from "./db/client.ts";
-import { checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
+import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
+import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
 import { serveSpa } from "./static.ts";
 import type { Keys, Valkey } from "./valkey.ts";
 
@@ -17,6 +19,7 @@ export type Deps = {
 };
 
 const SESSION_COOKIE = "sid";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Verifying against this when the username is unknown keeps timing similar.
 const DUMMY_HASH = await Bun.password.hash("not-a-real-password");
@@ -28,16 +31,77 @@ const clientIp = (request: Request): string =>
 export const createApi = (deps: Deps) => {
   const { db, valkey, keys } = deps;
 
+  /** The session behind the cookie, or null. A rejected account never has one. */
+  const currentSession = async (cookie: Record<string, { value?: unknown }>) => {
+    const sessionId = cookie[SESSION_COOKIE]?.value;
+    const accountId = typeof sessionId === "string" ? await lookupSession(valkey, keys, sessionId) : null;
+    const account = accountId ? await findAccountById(db, accountId) : undefined;
+    if (typeof sessionId !== "string" || !account || account.status === "rejected") return null;
+    return { account, sessionId };
+  };
+
+  type Decided =
+    | { ok: true; value: { username: string; status: "active" | "rejected" } }
+    | { ok: false; code: 400 | 404 | 409; error: "not_found" | "reason_required" | "not_pending" };
+
+  const decideSignupRoute = async (
+    decision: "approve" | "reject",
+    id: string,
+    rawReason: string,
+    adminId: string,
+  ): Promise<Decided> => {
+    if (!UUID.test(id)) return { ok: false, code: 404, error: "not_found" };
+    const reason = parseReason(rawReason);
+    if (!reason.ok) return { ok: false, code: 400, error: reason.error.kind };
+    const outcome = await applySignupDecision(db, { accountId: id, adminId, decision, reason: reason.value });
+    if (outcome.ok) return outcome;
+    return outcome.error.kind === "not_found"
+      ? { ok: false, code: 404, error: "not_found" }
+      : { ok: false, code: 409, error: "not_pending" };
+  };
+
+  const startSession = async (cookie: Record<string, { set: (o: object) => unknown }>, accountId: string) => {
+    const sessionId = await createSession(valkey, keys, accountId);
+    cookie[SESSION_COOKIE]!.set({
+      value: sessionId,
+      httpOnly: true,
+      sameSite: "lax",
+      secure: deps.cookieSecure,
+      path: "/",
+      maxAge: SESSION_TTL_SECONDS,
+    });
+  };
+
   return new Elysia({ prefix: "/api" })
     .macro({
-      /** Routes declared with `{ auth: true }` get `account` and `sessionId`, or a 401. */
+      /**
+       * Route guards, weakest to strongest. Each gives the handler `account` and `sessionId`.
+       *   auth:   any signed-in account except a rejected one (401 otherwise). Pending and frozen pass.
+       *   member: approved accounts only: admins, active and frozen players (403 not_approved).
+       *   admin:  active admins only (403 forbidden).
+       */
       auth: {
         async resolve({ cookie, status }) {
-          const sessionId = cookie[SESSION_COOKIE]?.value;
-          const accountId = typeof sessionId === "string" ? await lookupSession(valkey, keys, sessionId) : null;
-          const account = accountId ? await findAccountById(db, accountId) : undefined;
-          if (!sessionId || !account) return status(401, { error: "unauthenticated" as const });
-          return { account, sessionId: sessionId as string };
+          const session = await currentSession(cookie);
+          if (!session) return status(401, { error: "unauthenticated" as const });
+          return session;
+        },
+      },
+      member: {
+        async resolve({ cookie, status }) {
+          const session = await currentSession(cookie);
+          if (!session) return status(401, { error: "unauthenticated" as const });
+          if (session.account.status === "pending") return status(403, { error: "not_approved" as const });
+          return session;
+        },
+      },
+      admin: {
+        async resolve({ cookie, status }) {
+          const session = await currentSession(cookie);
+          if (!session) return status(401, { error: "unauthenticated" as const });
+          if (session.account.role !== "admin" || session.account.status !== "active")
+            return status(403, { error: "forbidden" as const });
+          return session;
         },
       },
     })
@@ -60,15 +124,20 @@ export const createApi = (deps: Deps) => {
         }
 
         await clearLoginFailures(valkey, keys, username);
-        const sessionId = await createSession(valkey, keys, account.id);
-        cookie[SESSION_COOKIE]!.set({
-          value: sessionId,
-          httpOnly: true,
-          sameSite: "lax",
-          secure: deps.cookieSecure,
-          path: "/",
-          maxAge: SESSION_TTL_SECONDS,
-        });
+        await startSession(cookie, account.id);
+        return { id: account.id, username: account.username, role: account.role, status: account.status };
+      },
+      { body: t.Object({ username: t.String(), password: t.String() }) },
+    )
+    .post(
+      "/auth/signup",
+      async ({ body, request, cookie, status }) => {
+        if (!(await allowSignup(valkey, keys, clientIp(request)))) return status(429, { error: "too_many_attempts" as const });
+        const input = parseSignupInput(body);
+        if (!input.ok) return status(400, { error: input.error.kind });
+        const account = await createPendingPlayer(db, input.value);
+        if (!account) return status(409, { error: "username_taken" as const });
+        await startSession(cookie, account.id);
         return { id: account.id, username: account.username, role: account.role, status: account.status };
       },
       { body: t.Object({ username: t.String(), password: t.String() }) },
@@ -91,6 +160,45 @@ export const createApi = (deps: Deps) => {
         status: account.status,
       }),
       { auth: true },
+    )
+    .get("/admin/signups", () => listPendingSignups(db), { admin: true })
+    .post("/admin/signups/:id/approve", async ({ params, body, account, status }) => {
+      const r = await decideSignupRoute("approve", params.id, body.reason, account.id);
+      return r.ok ? r.value : status(r.code, { error: r.error });
+    }, {
+      admin: true,
+      body: t.Object({ reason: t.String() }),
+    })
+    .post("/admin/signups/:id/reject", async ({ params, body, account, status }) => {
+      const r = await decideSignupRoute("reject", params.id, body.reason, account.id);
+      return r.ok ? r.value : status(r.code, { error: r.error });
+    }, {
+      admin: true,
+      body: t.Object({ reason: t.String() }),
+    })
+    .get(
+      "/audit",
+      async ({ query, status }) => {
+        if (query.kind !== undefined && !isAuditKind(query.kind)) return status(400, { error: "unknown_kind" as const });
+        if (query.season !== undefined && !UUID.test(query.season)) return status(400, { error: "invalid_season" as const });
+        return listAuditEvents(db, {
+          limit: Math.min(query.limit ?? 50, 100),
+          ...(query.player ? { player: normalizeUsername(query.player) } : {}),
+          ...(query.kind !== undefined && isAuditKind(query.kind) ? { kind: query.kind } : {}),
+          ...(query.season ? { seasonId: query.season } : {}),
+          ...(query.before !== undefined ? { before: query.before } : {}),
+        });
+      },
+      {
+        member: true,
+        query: t.Object({
+          player: t.Optional(t.String()),
+          kind: t.Optional(t.String()),
+          season: t.Optional(t.String()),
+          before: t.Optional(t.Numeric({ minimum: 1 })),
+          limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
+        }),
+      },
     );
 };
 

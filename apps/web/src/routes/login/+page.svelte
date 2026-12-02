@@ -42,5 +42,8 @@
       <ErrorText message={error} />
       <Button type="submit">Log in</Button>
     </form>
+    <p class="mt-4 text-center text-sm text-muted">
+      New here? <a href="/signup" class="inline-flex min-h-11 items-center text-text underline">Sign up</a>
+    </p>
   </div>
 </div>

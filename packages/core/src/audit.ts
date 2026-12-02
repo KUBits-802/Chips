@@ -1,0 +1,9 @@
+/**
+ * Audit event kinds, `<domain>.<past_tense_action>` in snake_case with one dot.
+ * Every later ticket adds its kinds here; the store only accepts kinds from this list.
+ */
+export const AUDIT_KINDS = ["account.signed_up", "account.approved", "account.rejected"] as const;
+
+export type AuditKind = (typeof AUDIT_KINDS)[number];
+
+export const isAuditKind = (value: string): value is AuditKind => (AUDIT_KINDS as readonly string[]).includes(value);

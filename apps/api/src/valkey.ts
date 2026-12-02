@@ -11,9 +11,11 @@ export const connectValkey = (url: string): Valkey => new RedisClient(url);
 export type Keys = {
   readonly session: (id: string) => string;
   readonly loginFailures: (subject: string) => string;
+  readonly signupAttempts: (ip: string) => string;
 };
 
 export const keysWithPrefix = (prefix: string): Keys => ({
   session: (id) => `${prefix}session:${id}`,
   loginFailures: (subject) => `${prefix}ratelimit:login:${subject}`,
+  signupAttempts: (ip) => `${prefix}ratelimit:signup:${ip}`,
 });

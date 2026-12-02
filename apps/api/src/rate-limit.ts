@@ -28,6 +28,17 @@ export const recordLoginFailure = async (valkey: Valkey, keys: Keys, ip: string,
   }
 };
 
+export const SIGNUP_MAX_PER_WINDOW = 5;
+export const SIGNUP_WINDOW_SECONDS = 60 * 60;
+
+/** Every signup attempt from an address counts, successful or not. Returns false once over the limit. */
+export const allowSignup = async (valkey: Valkey, keys: Keys, ip: string): Promise<boolean> => {
+  const key = keys.signupAttempts(ip);
+  const count = await valkey.incr(key);
+  if (count === 1) await valkey.expire(key, SIGNUP_WINDOW_SECONDS);
+  return count <= SIGNUP_MAX_PER_WINDOW;
+};
+
 export const clearLoginFailures = async (valkey: Valkey, keys: Keys, username: string): Promise<void> => {
   await valkey.del(keys.loginFailures(`user:${username}`));
 };
