@@ -2,16 +2,22 @@
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { messageForFailure } from "#lib/messages.ts";
+  import RequestForm from "#lib/requests/RequestForm.svelte";
   import { Amount, Button, ErrorText, Field, Input, Tabs, toast } from "#lib/ui/index.ts";
 
   type Kind = "transfer" | "game" | "tip";
 
-  let { balance, onsent }: { balance: number; onsent: (newBalance: number, kind: Kind) => void } = $props();
+  let {
+    balance,
+    onsent,
+    onrequested,
+  }: { balance: number; onsent: (newBalance: number, kind: Kind) => void; onrequested?: () => void } = $props();
 
   const tabs = [
     { value: "transfer", label: "Transfer" },
     { value: "game", label: "Game" },
     { value: "tip", label: "Tip" },
+    { value: "request", label: "Request" },
   ];
 
   let tab = $state("transfer");
@@ -90,6 +96,9 @@
     {#snippet panel()}{/snippet}
   </Tabs>
   <div class="pt-4">
+    {#if tab === "request"}
+      <RequestForm {onrequested} />
+    {:else}
       <form onsubmit={submit} class="flex flex-col gap-4" data-testid="send-form">
         <Field label="To" error={fieldError.to}>
           <Input bind:value={to} list="recipients" placeholder="username" autocomplete="off" autocapitalize="none" invalid={!!fieldError.to} />
@@ -120,5 +129,6 @@
           {kind === "tip" ? "Send tip" : kind === "game" ? "Send game transfer" : "Send chips"}
         </Button>
       </form>
+    {/if}
   </div>
 </section>

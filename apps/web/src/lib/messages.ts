@@ -34,6 +34,20 @@ const messages: Record<string, string> = {
   already_claimed: "You already claimed today. The day resets at midnight in Bangkok.",
   no_active_season: "No season is running, so chips cannot move yet.",
   invalid_config: "Base and cap must be at least 1, step 0 or more, and the cap at least the base.",
+  // Payment requests
+  insufficient_for_request: "Not enough chips to pay this. Ask for a loan to cover it.",
+  cannot_request_from_self: "You cannot ask yourself for chips.",
+  payers_required: "Pick at least one player to ask.",
+  too_many_payers: "You can ask up to 10 players at once.",
+  payer_not_found: "No player has that username.",
+  payer_is_admin: "Admins hold no chips. Pick a player.",
+  payer_not_active: "One of those players cannot pay right now.",
+  already_paid: "That request is already paid.",
+  already_declined: "That request was already declined.",
+  request_cancelled: "The request was cancelled.",
+  request_expired: "That request expired after 24 hours.",
+  request_not_found: "That request no longer exists.",
+  nothing_to_cancel: "Nothing is left to cancel.",
 };
 
 const FALLBACK = "That did not work. Try again.";
