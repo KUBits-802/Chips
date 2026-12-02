@@ -12,6 +12,7 @@ const messages: Record<string, string> = {
   not_active: "Only an active player can be frozen.",
   not_frozen: "That player is not frozen.",
   season_already_active: "A season is already running.",
+  open_challenges: "A challenge is still open. Settle or cancel it before ending the season.",
   invalid_amount: "Enter a whole number of chips above zero.",
   no_balance: "Admins hold no chips.",
   account_frozen: "Your account is frozen. You cannot move chips until an admin unfreezes it.",
