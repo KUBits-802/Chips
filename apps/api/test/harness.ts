@@ -82,6 +82,8 @@ export type TestEnvOptions = {
   readonly admin?: TestAdmin;
   /** Serve the SPA from this directory (default: API only). */
   readonly webDist?: string;
+  /** The app clock (default: system time). */
+  readonly now?: () => Date;
 };
 
 export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestEnv> => {
@@ -114,6 +116,7 @@ export const createTestEnv = async (options: TestEnvOptions = {}): Promise<TestE
       valkeyUrl,
       cookieSecure: false,
       ...(options.webDist ? { webDist: options.webDist } : {}),
+      ...(options.now ? { now: options.now } : {}),
     });
   };
   await boot(admin);

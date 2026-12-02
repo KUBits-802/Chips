@@ -9,6 +9,8 @@ import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } fro
 import { adminAccounts, statusReason } from "./admin-accounts.ts";
 import { liveRoutes } from "./live-routes.ts";
 import { transfers } from "./transfers.ts";
+import { adminChips } from "./admin-chips.ts";
+import { dailyReward } from "./daily-reward.ts";
 import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
 import { startSeason } from "./season-start.ts";
 import { currentSeason, listSeasons, toSeasonView } from "./seasons.ts";
@@ -24,6 +26,8 @@ export type Deps = {
   readonly cookieSecure: boolean;
   /** When set, non-/api requests serve the built SPA from this directory. */
   readonly webDist?: string;
+  /** The clock for time-dependent rules (the Daily reward). Default: the system clock. Tests inject their own. */
+  readonly now?: () => Date;
 };
 
 const SESSION_COOKIE = "sid";
@@ -184,6 +188,8 @@ export const createApi = (deps: Deps) => {
     .use(adminAccounts(deps, currentSession))
     .use(transfers(deps, currentSession))
     .use(liveRoutes(deps, currentSession))
+    .use(adminChips(deps, currentSession))
+    .use(dailyReward(deps, currentSession))
     .get("/admin/signups", () => listPendingSignups(db), { admin: true })
     .post("/admin/signups/:id/approve", async ({ params, body, account, status }) => {
       const r = await decideSignupRoute("approve", params.id, body.reason, account.id);

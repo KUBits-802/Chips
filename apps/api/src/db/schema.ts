@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const accounts = pgTable("accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -88,6 +88,8 @@ export const ledgerTransactions = pgTable(
     note: text("note"),
     gameTag: text("game_tag"),
     gameTagKey: text("game_tag_key"),
+    /** Set only on a `reversal`: the Transaction it undoes. Unique, so a Transaction is reversed at most once. */
+    reversesId: uuid("reverses_id").unique().references((): AnyPgColumn => ledgerTransactions.id),
     seasonId: uuid("season_id").notNull().references(() => seasons.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -136,3 +138,42 @@ export const liveOutbox = pgTable("live_outbox", {
   event: jsonb("event").$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** One row (the `singleton` check): the Daily reward rates. Seeded by the migration; changed only by the admin rate editor. */
+export const dailyRewardConfig = pgTable(
+  "daily_reward_config",
+  {
+    singleton: boolean("singleton").primaryKey().default(true),
+    base: bigint("base", { mode: "number" }).notNull(),
+    step: bigint("step", { mode: "number" }).notNull(),
+    cap: bigint("cap", { mode: "number" }).notNull(),
+    updatedBy: uuid("updated_by").references(() => accounts.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("daily_reward_config_singleton", sql`${t.singleton}`)],
+);
+
+/** A Player's Streak. Keyed by Player only: it carries over between Seasons. */
+export const dailyStreaks = pgTable("daily_streaks", {
+  playerId: uuid("player_id").primaryKey().references(() => accounts.id),
+  streak: integer("streak").notNull(),
+  longest: integer("longest").notNull(),
+  /** Bangkok calendar day of the last claim, `YYYY-MM-DD`. */
+  lastClaimDay: date("last_claim_day", { mode: "string" }).notNull(),
+});
+
+/** One row per Daily reward claim. The unique key is what refuses a second claim on the same Bangkok day. */
+export const dailyClaims = pgTable(
+  "daily_claims",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    playerId: uuid("player_id").notNull().references(() => accounts.id),
+    day: date("day", { mode: "string" }).notNull(),
+    streak: integer("streak").notNull(),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    transactionId: uuid("transaction_id").notNull().references(() => ledgerTransactions.id),
+    seasonId: uuid("season_id").notNull().references(() => seasons.id),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("daily_claims_one_per_day").on(t.playerId, t.day)],
+);

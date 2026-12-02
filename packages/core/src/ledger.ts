@@ -96,6 +96,8 @@ export type TransactionCommand = {
   readonly reason?: string;
   readonly note?: string;
   readonly gameTag?: GameTag;
+  /** Only for a `reversal`: the id of the Transaction it undoes. */
+  readonly reverses?: string;
 };
 
 /** Current balances by account key. An account that is missing holds 0. */
@@ -125,6 +127,7 @@ export type BalancedTransaction = {
   readonly reason: string | null;
   readonly note: string | null;
   readonly gameTag: GameTag | null;
+  readonly reverses: string | null;
   /** The balance of every touched account once the entries apply. */
   readonly balancesAfter: Balances;
 };
@@ -192,6 +195,7 @@ export const buildTransaction = (
     reason,
     note: trimmedOrNull(command.note),
     gameTag: command.gameTag ?? null,
+    reverses: command.reverses ?? null,
     balancesAfter,
   });
 };

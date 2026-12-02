@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { onLive } from "#lib/live/live.svelte.ts";
+  import ClaimCard from "#lib/daily/ClaimCard.svelte";
   import BalanceCard from "#lib/ledger/BalanceCard.svelte";
   import HistoryList from "#lib/ledger/HistoryList.svelte";
   import type { HistoryEntry, SeasonView } from "#lib/ledger.ts";
@@ -59,6 +60,10 @@
     {#if !home.season}
       <p class="mt-3 text-sm text-muted">No season is running. Chips start flowing when an admin starts one.</p>
     {/if}
+
+    <div class="mt-4">
+      <ClaimCard onclaimed={(balance) => home && (home.balance = balance)} />
+    </div>
 
     <section class="mt-6" aria-labelledby="recent-heading">
       <div class="mb-3 flex items-baseline justify-between">

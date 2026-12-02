@@ -26,8 +26,22 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1796200310369,
-      "tag": "0003_live_updates",
+      "when": 1796196863679,
+      "tag": "0003_admin_chip_reversal",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796197321711,
+      "tag": "0004_daily_reward",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796200670852,
+      "tag": "0005_live_updates",
       "breakpoints": true
     }
   ]
