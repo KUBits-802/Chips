@@ -13,6 +13,7 @@ import { adminChips } from "./admin-chips.ts";
 import { dailyReward, systemClock } from "./daily-reward.ts";
 import { loanRoutes } from "./loans.ts";
 import { paymentRequestRoutes } from "./payment-requests.ts";
+import { challengeRoutes } from "./challenges.ts";
 import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
 import { startSeason } from "./season-start.ts";
 import { endSeason, getSeasonStandings } from "./season-end.ts";
@@ -195,6 +196,7 @@ export const createApi = (deps: Deps) => {
     .use(dailyReward(deps, currentSession))
     .use(loanRoutes(deps, currentSession))
     .use(paymentRequestRoutes(deps, currentSession))
+    .use(challengeRoutes(deps, currentSession))
     .get("/admin/signups", () => listPendingSignups(db), { admin: true })
     .post("/admin/signups/:id/approve", async ({ params, body, account, status }) => {
       const r = await decideSignupRoute("approve", params.id, body.reason, account.id);

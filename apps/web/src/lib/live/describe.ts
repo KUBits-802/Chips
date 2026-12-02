@@ -57,5 +57,37 @@ export const describeNotification = (n: NotificationView): Described => {
         tone: "default",
       };
     }
+    case "challenge.won": {
+      const { prize, pot, total } = n.data;
+      return {
+        title: `You won the challenge`,
+        detail: `${formatChips(total)} chips: the ${formatChips(prize)} prize plus the ${formatChips(pot)} pot.`,
+        tone: "gold",
+      };
+    }
+    case "challenge.result": {
+      const { winner, refund } = n.data;
+      return winner
+        ? {
+            title: `${winner} won the challenge`,
+            detail: refund > 0 ? `Your entry fee of ${formatChips(refund)} chips was refunded.` : "See the full results in Challenges.",
+            tone: "default",
+          }
+        : {
+            title: `Nobody attempted the challenge`,
+            detail: `Your entry fee of ${formatChips(refund)} chips was refunded.`,
+            tone: "default",
+          };
+    }
+    case "challenge.cancelled": {
+      const { reason, refund } = n.data;
+      return {
+        title: `The challenge was cancelled`,
+        detail: [reason, refund > 0 ? `Your entry fee of ${formatChips(refund)} chips was refunded.` : null]
+          .filter(Boolean)
+          .join(" · "),
+        tone: "default",
+      };
+    }
   }
 };

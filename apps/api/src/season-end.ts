@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { move, ok, planSeasonEnd, rankStandings, type Result, type SeasonEndError } from "@chips/core";
+import { err, move, ok, planSeasonEnd, rankStandings, type Result, type SeasonEndError } from "@chips/core";
 import { recordAuditEvent } from "./audit.ts";
+import { countOpenChallenges, settleDueChallenges } from "./challenges.ts";
 import type { Db, Tx } from "./db/client.ts";
 import { accounts, ledgerBalances, loans, paymentRequestShares, seasons, seasonStandings } from "./db/schema.ts";
 import { postTransaction } from "./ledger.ts";
@@ -12,17 +13,18 @@ import { currentSeason, toSeasonView, type SeasonView } from "./seasons.ts";
 export type SeasonEndBlock = { readonly kind: "open_challenges"; readonly count: number };
 
 /**
- * HOOK for #13 (Challenges): "a Season cannot end while a Challenge is open".
+ * HOOK for #13 (Challenges), implemented: a Season cannot end while a Challenge is undecided.
+ * Counts the Season's `open` Challenges (plus `running` ones, a Live race state #14 sets).
  *
- * `endSeason` calls this inside its database transaction, AFTER taking the Season lock exclusively and BEFORE
- * anything is changed. Challenge creation share-locks the Season (via `postTransaction`'s entry fee, or its own
- * `currentSeason(tx, { lock: true })`), so no Challenge can open between this check and the commit.
- *
- * Today it always returns OK. #13 replaces the body: count the Season's open and running Challenges with
- * `tx` and return `err({ kind: "open_challenges", count })` when there are any. The route already maps that
- * error to 409 `open_challenges` and the web already words it (`messages.ts`); no other change is needed.
+ * `endSeason` calls this inside its database transaction, AFTER taking the Season lock exclusively
+ * and BEFORE anything is changed, so the count cannot race: Challenge creation share-locks the
+ * Season, and settlement or cancellation flips the status before releasing the row. The route maps
+ * a block to 409 `open_challenges` and the web words it (`messages.ts`).
  */
-export const checkSeasonCanEnd = async (_tx: Tx, _seasonId: string): Promise<Result<void, SeasonEndBlock>> => ok(undefined);
+export const checkSeasonCanEnd = async (tx: Tx, seasonId: string): Promise<Result<void, SeasonEndBlock>> => {
+  const open = await countOpenChallenges(tx, seasonId);
+  return open > 0 ? err({ kind: "open_challenges", count: open }) : ok(undefined);
+};
 
 export type EndedSeason = {
   readonly season: SeasonView;
@@ -35,6 +37,10 @@ export type EndedSeason = {
 
 /**
  * End the current Season in ONE database transaction. Nothing is left half-ended: any failure rolls it all back.
+ *
+ * Before the transaction: settle every Challenge whose window has closed (`settleDueChallenges`), so a
+ * Challenge that just finished does not block the end. One that is still inside its window legitimately
+ * blocks (`open_challenges`, 409).
  *
  * Lock order (chosen so it cannot deadlock with the other chip paths, which all lock a loan or request row
  * first and the Season second):
@@ -51,11 +57,14 @@ export type EndedSeason = {
  *   8. record the `season.ended` Audit event.
  * Daily streaks are not touched.
  */
-export const endSeason = (
+export const endSeason = async (
   db: Db,
   input: { adminId: string; reason: string; now: Date },
-): Promise<Result<EndedSeason, SeasonEndError | SeasonEndBlock>> =>
-  db.transaction(async (tx): Promise<Result<EndedSeason, SeasonEndError | SeasonEndBlock>> => {
+): Promise<Result<EndedSeason, SeasonEndError | SeasonEndBlock>> => {
+  // Outside the transaction on purpose: settlement locks a Challenge first and the Season second,
+  // the reverse of this function's order. Settled Challenges cannot deadlock the end below.
+  await settleDueChallenges(db, input.now);
+  return db.transaction(async (tx): Promise<Result<EndedSeason, SeasonEndError | SeasonEndBlock>> => {
     await tx.select({ id: loans.id }).from(loans).where(inArray(loans.status, ["offered", "active"])).orderBy(asc(loans.id)).for("update");
     await tx
       .select({ id: paymentRequestShares.id })
@@ -131,6 +140,7 @@ export const endSeason = (
       requestsCancelled,
     });
   });
+};
 
 export type StandingView = { readonly rank: number; readonly playerId: string; readonly username: string; readonly finalBalance: number };
 
