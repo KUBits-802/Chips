@@ -36,10 +36,12 @@ export type NotificationData = {
   "request.cancelled": { from: string; amount: number; gameTag: string; requestId: string; shareId: string; reason?: "season_ended" };
   /** The Player won a Challenge: the Prize from Mint plus the whole Pot (a gold celebration). */
   "challenge.won": { challengeId: string; prize: number; pot: number; total: number };
-  /** A Challenge settled with someone else winning, or with no attempts at all. `refund` is the Player's returned Entry fee. */
-  "challenge.result": { challengeId: string; winner: string | null; refund: number };
+  /** A Challenge settled with someone else winning, or with nothing paid out. `refund` is the Player's returned Entry fee; `race` marks a Live race that ended with no accurate finish. */
+  "challenge.result": { challengeId: string; winner: string | null; refund: number; race?: boolean };
   /** An Admin cancelled the Challenge; the Entry fee is refunded. */
   "challenge.cancelled": { challengeId: string; reason: string; refund: number };
+  /** The Admin started a Live race: the same server-set countdown for everyone, text withheld until the start moment. */
+  "race.starting": { challengeId: string; startsAt: string; serverNow: string; timeLimitMs: number };
 };
 
 export type NotificationKind = keyof NotificationData;
@@ -64,7 +66,14 @@ export type LiveEvent =
   /** The player's Balance changed. Carries the new value. */
   | { type: "balance"; balance: number }
   | { type: "notification"; notification: NotificationView }
-  | { type: "feed"; item: FeedItem };
+  | { type: "feed"; item: FeedItem }
+  /**
+   * A Live race's text reveal, sent to each entrant's socket exactly at the start moment (the
+   * server's clock, never a client timer). This is the only way the race text crosses the wire.
+   */
+  | { type: "race.started"; data: { challengeId: string; text: string; timeLimitMs: number; startedAt: string } }
+  /** One racer's progress in a live race, fanned out to every entrant's socket. Display only: the server re-scores every Attempt. */
+  | { type: "race.progress"; data: { challengeId: string; playerId: string; player: string; typed: number; total: number } };
 
 /** Who receives an event: one account, or everyone connected. */
 export type LiveTarget = { account: string } | "public";

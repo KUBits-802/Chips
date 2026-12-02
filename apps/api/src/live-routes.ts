@@ -1,6 +1,8 @@
 import { Elysia, t } from "elysia";
 import type { LiveEvent } from "@chips/core";
 import type { Deps } from "./app.ts";
+import { runRaceTicks } from "./challenges.ts";
+import { systemClock } from "./daily-reward.ts";
 import type { AccountRow } from "./db/schema.ts";
 import { getBalance } from "./ledger.ts";
 import { createLiveHub, listNotifications, markNotificationsRead, unreadCount } from "./live.ts";
@@ -11,17 +13,31 @@ type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<S
 /** Removes a socket from the hub when it closes. */
 const closers = new WeakMap<object, () => void>();
 
+/** How often the app drives the race clock: reveals land within this of the start moment. */
+const RACE_TICK_MS = 1000;
+
 /**
  * The live socket `GET /api/live` (cookie session, approved accounts only) and the notification list.
  * The hub starts and stops with the server (`listen` / `stop`); `app.handle` alone does not start it.
+ * A tick interval drives the race clock (`runRaceTicks`): reveals the text at the start moment and
+ * settles races past their limit without waiting for any request.
  */
 export const liveRoutes = (deps: Deps, currentSession: CurrentSession) => {
   const { db } = deps;
   const hub = createLiveHub(deps);
+  const clock = () => (deps.now ?? systemClock)();
+  let raceTicker: ReturnType<typeof setInterval> | null = null;
 
   return new Elysia({ name: "live" })
-    .onStart(() => hub.start())
-    .onStop(() => hub.stop())
+    .onStart(() => {
+      void hub.start();
+      raceTicker = setInterval(() => void runRaceTicks(db, clock()), RACE_TICK_MS);
+    })
+    .onStop(() => {
+      if (raceTicker) clearInterval(raceTicker);
+      raceTicker = null;
+      void hub.stop();
+    })
     .macro({
       member: {
         async resolve({ cookie, status }) {

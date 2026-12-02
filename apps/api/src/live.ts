@@ -71,6 +71,13 @@ export const publishBalance = (tx: Tx, accountId: string, balance: number): Prom
 export const publishFeed = (tx: Tx, item: FeedItem): Promise<void> => enqueue(tx, "public", { type: "feed", item });
 
 /**
+ * Push a live event to one account's sockets (or every socket for "public") without adding a bell
+ * notification. Used for ephemeral content that is not a record — a Live race's text reveal and
+ * progress. Call inside the transaction of the thing that caused it.
+ */
+export const publish = (tx: Tx, target: LiveTarget, event: LiveEvent): Promise<void> => enqueue(tx, target, event);
+
+/**
  * Publish waiting outbox rows, oldest first, and delete them. Publishing and deleting share one
  * transaction: if `publish` throws, the rows stay for the next attempt.
  */

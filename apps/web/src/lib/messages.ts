@@ -77,6 +77,15 @@ const messages: Record<string, string> = {
   already_joined: "You already joined this challenge.",
   already_attempted: "You already used your one attempt.",
   not_an_entrant: "Join the challenge before typing.",
+  // Live races
+  not_a_race: "That challenge is not a live race.",
+  race_not_started: "The race has not started yet — wait for the admin to start it.",
+  race_over: "The race's time limit has passed.",
+  race_already_started: "The race is already running.",
+  no_entrants: "Nobody joined, so there is nobody to race.",
+  invalid_progress: "That progress could not be read.",
+  invalid_mode: "Pick a normal challenge or a live race.",
+  invalid_time_limit: "The time limit must be between 5 and 600 seconds.",
 };
 
 const FALLBACK = "That did not work. Try again.";

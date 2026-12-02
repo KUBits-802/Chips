@@ -299,6 +299,11 @@ export const paymentRequestShares = pgTable(
  * `status` is the stored lifecycle (core `ChallengeStatus`): `open` until the settlement sweep or an
  * Admin closes it, `running` is a Live race state (#14). A closed window does not change `status` —
  * reads and the sweep derive it, exactly like a Payment request past its TTL.
+ *
+ * A Live race (`mode: "race"`, #14) reuses every money column: the Admin starts the race from the
+ * lobby (status flips to `running`, `startsAt` is set one countdown ahead), the server reveals the
+ * text at `startsAt` (`revealedAt`), and the typing window runs `timeLimitMs` from `startsAt`.
+ * Async rows never carry the race fields (checked in the database).
  */
 export const challenges = pgTable(
   "challenges",
@@ -306,7 +311,7 @@ export const challenges = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     seasonId: uuid("season_id").notNull().references(() => seasons.id),
     createdBy: uuid("created_by").notNull().references(() => accounts.id),
-    /** The text to type, trimmed at creation. Judged by Unicode code point (core `scoreAttempt`). */
+    /** The text to type, trimmed at creation. Judged by Unicode code point (core `scoreAttempt`). Hidden for a race until the reveal. */
     text: text("text").notNull(),
     /** Chips from Mint paid to the winner on top of the Pot. */
     prize: bigint("prize", { mode: "number" }).notNull(),
@@ -314,6 +319,14 @@ export const challenges = pgTable(
     entryFee: bigint("entry_fee", { mode: "number" }).notNull(),
     opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
     closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+    /** Core `ChallengeMode`: an open window ("async") or a Live race ("race"). */
+    mode: text("mode", { enum: ["async", "race"] }).notNull().default("async"),
+    /** Live race only: the server-set start moment (reveal time), set when the Admin starts the race. */
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    /** Live race only: the typing window in milliseconds, running from `startsAt` for everyone. */
+    timeLimitMs: integer("time_limit_ms"),
+    /** Live race only: set once the server has pushed the text to the entrants' sockets. */
+    revealedAt: timestamp("revealed_at", { withTimezone: true }),
     status: text("status", { enum: ["open", "running", "settled", "cancelled"] }).notNull().default("open"),
     /** Set by settlement. Null when the window closed with no attempts (fees are refunded instead). */
     winnerId: uuid("winner_id").references(() => accounts.id),
@@ -333,7 +346,12 @@ export const challenges = pgTable(
     check("challenges_fee_non_negative", sql`${t.entryFee} >= 0`),
     check("challenges_window_ordered", sql`${t.closesAt} > ${t.opensAt}`),
     check("challenges_status", sql`${t.status} in ('open', 'running', 'settled', 'cancelled')`),
+    check("challenges_mode", sql`${t.mode} in ('async', 'race')`),
     check("challenges_cancelled_has_reason", sql`(${t.status} = 'cancelled') = (${t.cancelReason} is not null)`),
+    check("challenges_race_fields_iff_race", sql`(${t.mode} = 'race') = (${t.timeLimitMs} is not null)`),
+    check("challenges_async_has_no_race_clock", sql`${t.mode} = 'race' or (${t.startsAt} is null and ${t.revealedAt} is null)`),
+    check("challenges_time_limit_positive", sql`${t.timeLimitMs} is null or ${t.timeLimitMs} > 0`),
+    check("challenges_reveal_after_start", sql`${t.revealedAt} is null or ${t.startsAt} is not null`),
   ],
 );
 

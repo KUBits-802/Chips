@@ -29,14 +29,15 @@
 
   onMount(() => {
     void load();
-    // Results and cancellations arrive as challenge.* notifications.
+    // Results, cancellations and race starts arrive as challenge.* / race.* notifications.
     return onLive((event) => {
-      if (event.type === "notification" && event.notification.kind.startsWith("challenge.")) void load();
+      if (event.type === "notification" && (event.notification.kind.startsWith("challenge.") || event.notification.kind.startsWith("race."))) void load();
     });
   });
 
-  const open = $derived(challenges?.filter((c) => c.status === "open") ?? []);
-  const past = $derived(challenges?.filter((c) => c.status !== "open") ?? []);
+  // Races stay listed while they run; only settled and cancelled challenges are history.
+  const open = $derived(challenges?.filter((c) => c.status === "open" || c.status === "running") ?? []);
+  const past = $derived(challenges?.filter((c) => c.status === "settled" || c.status === "cancelled") ?? []);
 
   const tabs = [
     { value: "open", label: "Open" },
