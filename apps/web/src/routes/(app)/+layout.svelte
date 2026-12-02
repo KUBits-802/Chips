@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
+  import { connectLive, disconnectLive } from "#lib/live/live.svelte.ts";
   import { api } from "#lib/api.ts";
   import AppShell from "#lib/shell/AppShell.svelte";
   import { session } from "#lib/session.svelte.ts";
@@ -9,6 +10,7 @@
   let { children } = $props();
 
   async function logout() {
+    disconnectLive();
     await api.api.auth.logout.post();
     session.me = null;
     await goto("/login");
@@ -21,7 +23,10 @@
       return;
     }
     session.me = data;
+    if (data.status === "active" || data.status === "frozen") connectLive();
   });
+
+  onDestroy(disconnectLive);
 </script>
 
 {#if !session.me}

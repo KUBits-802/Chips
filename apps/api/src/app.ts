@@ -7,6 +7,7 @@ import { getBalance, listHistory } from "./ledger.ts";
 import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
 import { adminAccounts, statusReason } from "./admin-accounts.ts";
+import { liveRoutes } from "./live-routes.ts";
 import { transfers } from "./transfers.ts";
 import { adminChips } from "./admin-chips.ts";
 import { dailyReward } from "./daily-reward.ts";
@@ -20,6 +21,8 @@ export type Deps = {
   readonly db: Db;
   readonly valkey: Valkey;
   readonly keys: Keys;
+  /** Connection URL of the same Valkey, for the live-update subscriber (a subscribed connection cannot also publish). */
+  readonly valkeyUrl: string;
   readonly cookieSecure: boolean;
   /** When set, non-/api requests serve the built SPA from this directory. */
   readonly webDist?: string;
@@ -184,6 +187,7 @@ export const createApi = (deps: Deps) => {
     )
     .use(adminAccounts(deps, currentSession))
     .use(transfers(deps, currentSession))
+    .use(liveRoutes(deps, currentSession))
     .use(adminChips(deps, currentSession))
     .use(dailyReward(deps, currentSession))
     .get("/admin/signups", () => listPendingSignups(db), { admin: true })

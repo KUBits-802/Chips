@@ -5,6 +5,7 @@ import type { Deps } from "./app.ts";
 import type { Db } from "./db/client.ts";
 import { accounts, type AccountRow } from "./db/schema.ts";
 import { postTransaction } from "./ledger.ts";
+import { notify, publishFeed } from "./live.ts";
 
 type Session = { account: AccountRow; sessionId: string } | null;
 type CurrentSession = (cookie: Record<string, { value?: unknown }>) => Promise<Session>;
@@ -55,6 +56,32 @@ const sendChips = (
       ...(input.gameTag ? { gameTag: input.gameTag } : {}),
     });
     if (posted.ok) {
+      // Same transaction as the chips: sent after commit, never if this rolls back.
+      if (input.kind === "tip") {
+        await notify(tx, recipient.id, {
+          kind: "tip.received",
+          data: { from: sender.username, amount: input.amount, transactionId: posted.value.id, ...(input.note ? { message: input.note } : {}) },
+        });
+        await publishFeed(tx, {
+          kind: "tip",
+          from: sender.username,
+          to: recipient.username,
+          amount: input.amount,
+          at: new Date().toISOString(),
+          ...(input.note ? { message: input.note } : {}),
+        });
+      } else {
+        await notify(tx, recipient.id, {
+          kind: "transfer.received",
+          data: {
+            from: sender.username,
+            amount: input.amount,
+            transactionId: posted.value.id,
+            ...(input.note ? { note: input.note } : {}),
+            ...(input.gameTag ? { gameTag: input.gameTag.label } : {}),
+          },
+        });
+      }
       return {
         ok: true,
         value: {

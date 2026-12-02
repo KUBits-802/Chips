@@ -15,6 +15,7 @@ import {
 import { recordAuditEvent } from "./audit.ts";
 import type { Db, Tx } from "./db/client.ts";
 import { accounts, ledgerBalances, ledgerEntries, ledgerTransactions } from "./db/schema.ts";
+import { publishBalance } from "./live.ts";
 import { currentSeason } from "./seasons.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -130,6 +131,9 @@ export const postTransaction = (
         ...(t.reverses ? { reverses: t.reverses } : {}),
       },
     });
+
+    // Every chip movement updates the balances on screen. Pushed only if the outermost transaction commits.
+    for (const p of players) await publishBalance(tx, p.id, t.balancesAfter.get(p.id) ?? 0);
 
     return ok({ id: created.id, seasonId: season.id, balancesAfter: Object.fromEntries(t.balancesAfter) });
   });

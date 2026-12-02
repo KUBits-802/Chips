@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { Bell } from "@lucide/svelte";
   import type { Snippet } from "svelte";
-  import { Avatar, Button, Dropdown, Wordmark, cn } from "#lib/ui/index.ts";
+  import NotificationBell from "#lib/live/NotificationBell.svelte";
+  import { Avatar, Dropdown, Wordmark, cn } from "#lib/ui/index.ts";
   import { isActive, tabsFor, type Role } from "./nav.ts";
 
   /**
@@ -47,8 +47,7 @@
   >
     <div class="md:hidden"><Wordmark /></div>
     <div class="ml-auto flex items-center gap-1">
-      <!-- Placeholder: the notification feed lands with its own ticket. -->
-      <Button variant="ghost" icon aria-label="Notifications"><Bell size={20} /></Button>
+      <NotificationBell />
       <Dropdown
         label="Account menu"
         items={[{ label: "Log out", onselect: onlogout, destructive: true }]}
