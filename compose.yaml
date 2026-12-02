@@ -1,8 +1,28 @@
 # Dev services. Works with `podman compose` and `docker compose`.
-# The app container is added in ticket #2.
 name: chips
 
 services:
+  # One container serves the API and the built SPA.
+  # network_mode: host because rootless podman here has no aardvark-dns, so containers
+  # cannot resolve each other by service name. It reaches postgres/valkey on 127.0.0.1.
+  # Behind a reverse proxy set COOKIE_SECURE=true.
+  app:
+    build: .
+    network_mode: host
+    environment:
+      PORT: ${PORT:-3000}
+      DATABASE_URL: ${DATABASE_URL:-postgres://chips:chips@127.0.0.1:5432/chips}
+      VALKEY_URL: ${VALKEY_URL:-redis://127.0.0.1:6379}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres:
     image: docker.io/library/postgres:17-alpine
     environment:

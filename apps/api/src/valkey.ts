@@ -1,0 +1,19 @@
+import { RedisClient } from "bun";
+
+export type Valkey = RedisClient;
+
+export const connectValkey = (url: string): Valkey => new RedisClient(url);
+
+/**
+ * Key namespace. Production uses "" ; tests use a unique prefix per run so
+ * parallel runs on the shared Valkey never collide. Build every key through it.
+ */
+export type Keys = {
+  readonly session: (id: string) => string;
+  readonly loginFailures: (subject: string) => string;
+};
+
+export const keysWithPrefix = (prefix: string): Keys => ({
+  session: (id) => `${prefix}session:${id}`,
+  loginFailures: (subject) => `${prefix}ratelimit:login:${subject}`,
+});
