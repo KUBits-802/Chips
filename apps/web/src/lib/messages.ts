@@ -21,7 +21,6 @@ const messages: Record<string, string> = {
   recipient_not_found: "No player has that username.",
   recipient_required: "Pick who gets the chips.",
   recipient_not_active: "That player cannot receive chips right now.",
-  no_active_season: "No season is running, so chips cannot move yet.",
   game_tag_required: "Type the game this was for.",
   game_tag_too_long: "A game tag can be at most 32 characters.",
   game_tag_not_allowed: "Only game transfers have a game tag.",
@@ -32,6 +31,9 @@ const messages: Record<string, string> = {
   not_approved: "That player has not been approved yet.",
   already_reversed: "That transaction was already reversed.",
   season_ended: "That transaction belongs to an earlier season and cannot be reversed.",
+  already_claimed: "You already claimed today. The day resets at midnight in Bangkok.",
+  no_active_season: "No season is running, so chips cannot move yet.",
+  invalid_config: "Base and cap must be at least 1, step 0 or more, and the cap at least the base.",
 };
 
 const FALLBACK = "That did not work. Try again.";
