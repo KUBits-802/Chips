@@ -13,10 +13,13 @@
     target,
     busy = false,
     onsubmit,
+    onprogress,
   }: {
     target: string;
     busy?: boolean;
     onsubmit: (payload: { text: string; keystrokes: { at: number; inputType?: string; data?: string }[]; durationMs: number }) => void;
+    /** Optional live progress hook (a Live race pings the server with the typed count). */
+    onprogress?: (typed: number) => void;
   } = $props();
 
   let typed = $state("");
@@ -31,6 +34,11 @@
     if (startedAt === null) return;
     const id = setInterval(() => (elapsed = Date.now() - startedAt!), 200);
     return () => clearInterval(id);
+  });
+
+  // Report progress upward (e.g. a Live race pings the server); nothing to report before typing.
+  $effect(() => {
+    onprogress?.(Array.from(typed).length);
   });
 
   const durationMs = $derived(startedAt === null ? 0 : Math.max(busy ? elapsed : Date.now() - startedAt, startedAt === null ? 0 : 1));

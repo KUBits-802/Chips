@@ -4,7 +4,12 @@
 
   let { challenge }: { challenge: ChallengeView } = $props();
 
-  const firstLine = $derived(Array.from(challenge.text).slice(0, 80).join("") + (Array.from(challenge.text).length > 80 ? "…" : ""));
+  /** The list shows a preview; a live race withholds its text until the server reveals it. */
+  const preview = $derived(
+    challenge.text === null
+      ? "The text reveals when the race starts."
+      : Array.from(challenge.text).slice(0, 80).join("") + (Array.from(challenge.text).length > 80 ? "…" : ""),
+  );
 </script>
 
 <a
@@ -26,7 +31,7 @@
     <span class="text-sm text-muted">{challenge.entrants} {challenge.entrants === 1 ? "entrant" : "entrants"}</span>
   </div>
 
-  <p class="break-words text-sm" lang="th">{firstLine}</p>
+  <p class="break-words text-sm" class:text-muted={challenge.text === null} lang="th">{preview}</p>
 
   <div class="mt-2 flex items-center gap-3 text-sm">
     <span class="text-muted">Prize</span>

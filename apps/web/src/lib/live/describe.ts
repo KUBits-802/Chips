@@ -66,18 +66,26 @@ export const describeNotification = (n: NotificationView): Described => {
       };
     }
     case "challenge.result": {
-      const { winner, refund } = n.data;
+      const { winner, refund, race } = n.data;
       return winner
         ? {
-            title: `${winner} won the challenge`,
+            title: race ? `${winner} won the race` : `${winner} won the challenge`,
             detail: refund > 0 ? `Your entry fee of ${formatChips(refund)} chips was refunded.` : "See the full results in Challenges.",
             tone: "default",
           }
         : {
-            title: `Nobody attempted the challenge`,
+            title: race ? `Nobody finished accurately` : `Nobody attempted the challenge`,
             detail: `Your entry fee of ${formatChips(refund)} chips was refunded.`,
             tone: "default",
           };
+    }
+    case "race.starting": {
+      const seconds = Math.max(0, Math.round((new Date(n.data.startsAt).getTime() - new Date(n.data.serverNow).getTime()) / 1000));
+      return {
+        title: `The race starts in ${seconds} ${seconds === 1 ? "second" : "seconds"}`,
+        detail: "The text reveals at the start — get your fingers ready.",
+        tone: "default",
+      };
     }
     case "challenge.cancelled": {
       const { reason, refund } = n.data;

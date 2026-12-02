@@ -6,7 +6,7 @@
   import { whenBangkok } from "#lib/ledger.ts";
   import { onLive } from "#lib/live/live.svelte.ts";
   import TypingBox from "#lib/challenges/TypingBox.svelte";
-  import { headline, statusLabel, windowText, type ChallengeDetailView } from "#lib/challenges/status.ts";
+  import { headline, msUntilStart, statusLabel, windowText, type ChallengeDetailView } from "#lib/challenges/status.ts";
   import { messageForFailure } from "#lib/messages.ts";
   import PageHeading from "#lib/shell/PageHeading.svelte";
   import { session } from "#lib/session.svelte.ts";
@@ -26,6 +26,22 @@
   let cancelling = $state(false);
   let cancelReason = $state("");
 
+  // Live race state: the reveal push lands before the next reload, and the progress board feeds
+  // off race.progress events. The countdown runs on the server's clock (skew-corrected).
+  let revealedText = $state<string | null>(null);
+  let progressRows = $state<Record<string, { player: string; typed: number; total: number }>>({});
+  let nowTick = $state(Date.now());
+  let waitingReveal = false;
+  let lastPing = 0;
+
+  const isRace = $derived(challenge?.mode === "race");
+  const racePhase = $derived(challenge?.racePhase ?? null);
+  /** The text a viewer may see: withheld entirely until the server reveals it. */
+  const raceText = $derived(revealedText ?? challenge?.text ?? null);
+  const secondsLeft = $derived(
+    challenge?.startsAt && racePhase === "countdown" ? Math.max(0, Math.ceil(msUntilStart(challenge, nowTick) / 1000)) : null,
+  );
+
   const canJoin = $derived(
     challenge !== null &&
       isPlayer &&
@@ -38,8 +54,9 @@
       isPlayer &&
       challenge.joined &&
       challenge.myAttempt === null &&
-      challenge.status === "open" &&
-      challenge.phase === "open",
+      (isRace
+        ? racePhase === "live" && raceText !== null
+        : challenge.status === "open" && challenge.phase === "open"),
   );
 
   async function load() {
@@ -50,13 +67,45 @@
       return;
     }
     challenge = data;
+    // The server's copy wins once it is revealed; before that a reveal push may already hold it.
+    revealedText = data.text === null ? revealedText : null;
+    progressRows = {};
   }
 
   onMount(() => {
     void load();
     return onLive((event) => {
-      if (event.type === "notification" && event.notification.kind.startsWith("challenge.")) void load();
+      if (event.type === "race.started" && event.data.challengeId === id) {
+        // The reveal push beats the reload: show the text the moment everyone sees it.
+        revealedText = event.data.text;
+        progressRows = {};
+        void load();
+      } else if (event.type === "race.progress" && event.data.challengeId === id) {
+        progressRows[event.data.playerId] = { player: event.data.player, typed: event.data.typed, total: event.data.total };
+      } else if (
+        event.type === "notification" &&
+        (event.notification.kind.startsWith("challenge.") || event.notification.kind.startsWith("race."))
+      ) {
+        void load();
+      }
     });
+  });
+
+  // Countdown ticker: runs while the race is counting down, and asks the server for the reveal
+  // once the start moment (server clock) has passed.
+  $effect(() => {
+    if (racePhase !== "countdown") {
+      waitingReveal = false;
+      return;
+    }
+    const timer = setInterval(() => {
+      nowTick = Date.now();
+      if (!waitingReveal && challenge && msUntilStart(challenge, Date.now()) <= 0) {
+        waitingReveal = true;
+        void load();
+      }
+    }, 200);
+    return () => clearInterval(timer);
   });
 
   /** Run one action; on failure show the server's domain message. */
@@ -79,11 +128,34 @@
     toast(challenge?.entryFee ? `Joined — ${challenge.entryFee.toLocaleString("en-US")} chips went to the pot.` : "Joined — good luck.");
   }
 
+  async function startRace() {
+    const done = await run(() => api.api.admin.challenges({ id }).start.post());
+    if (!done) return;
+    await load();
+    toast("Race started", { description: "Every racer sees the same countdown; the text reveals at the start." });
+  }
+
+  /** Throttled live progress ping; the server fans it out to every racer's board. */
+  function pingProgress(typed: number) {
+    if (racePhase !== "live") return;
+    const t = Date.now();
+    if (t - lastPing < 400) return;
+    lastPing = t;
+    api.api.challenges({ id }).progress.post({ typed }).then(
+      () => {},
+      () => {},
+    );
+  }
+
   async function submitAttempt(payload: { text: string; keystrokes: { at: number; inputType?: string; data?: string }[]; durationMs: number }) {
     const done = await run(() => api.api.challenges({ id }).attempt.post(payload));
     if (!done) return;
     await load();
-    toast(`Attempt scored ${done.score.toFixed(2)}`, { description: `${done.wpm.toFixed(1)} WPM × ${(done.accuracy * 100).toFixed(0)}% accuracy.` });
+    if ("won" in done && done.won) {
+      toast(`You won the race — ${done.prize?.toLocaleString("en-US")} prize plus the ${done.pot?.toLocaleString("en-US")} pot`, { tone: "gold" });
+    } else {
+      toast(`Attempt scored ${done.score.toFixed(2)}`, { description: `${done.wpm.toFixed(1)} WPM × ${(done.accuracy * 100).toFixed(0)}% accuracy.` });
+    }
   }
 
   async function cancelChallenge() {
@@ -94,6 +166,8 @@
     await load();
     toast(`Cancelled — ${done.refunded.toLocaleString("en-US")} chips refunded to ${done.entrants} ${done.entrants === 1 ? "entrant" : "entrants"}.`);
   }
+
+  const progressList = $derived(Object.entries(progressRows).map(([playerId, row]) => ({ playerId, ...row })).sort((a, b) => b.typed - a.typed));
 </script>
 
 <a href="/challenges" class="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-muted hover:text-text">
@@ -105,7 +179,7 @@
 {:else if !challenge && !error}
   <LoadingState rows={3} />
 {:else if challenge}
-  <PageHeading title="Challenge" />
+  <PageHeading title={isRace ? "Live race" : "Challenge"} />
   <div class="mb-3 flex items-center gap-2" data-testid="challenge-headline">
     <span class={cn("rounded-full px-2 py-0.5 text-xs font-semibold", challenge.status === "settled" && challenge.winner ? "bg-gold text-bg" : "border border-border text-muted")}>
       {statusLabel(challenge)}
@@ -114,8 +188,22 @@
   </div>
   <ErrorText message={error} />
 
+  {#if secondsLeft !== null}
+    <div class="mb-4 rounded-card border border-gold bg-surface p-6 text-center" data-testid="race-countdown">
+      <p class="text-sm text-muted">The text reveals in</p>
+      <p class="font-display text-6xl tracking-wide text-gold">{secondsLeft}</p>
+      <p class="mt-1 text-xs text-muted">The server starts everyone at the same moment.</p>
+    </div>
+  {/if}
+
   <div class="mb-4 rounded-card border border-border bg-surface p-4">
-    <p class="select-none break-words text-base leading-relaxed" lang="th">{challenge.text}</p>
+    {#if raceText === null}
+      <p class="text-sm text-muted" data-testid="text-hidden">
+        {#if isRace && racePhase === "lobby"}The text reveals when the admin starts the race.{:else}The text reveals at the start moment.{/if}
+      </p>
+    {:else}
+      <p class="select-none break-words text-base leading-relaxed" lang="th">{raceText}</p>
+    {/if}
   </div>
 
   <div class="mb-4 grid grid-cols-2 gap-3" data-testid="challenge-facts">
@@ -132,7 +220,7 @@
       <p class="text-base">{challenge.entryFee === 0 ? "Free" : `${challenge.entryFee.toLocaleString("en-US")} chips`}</p>
     </div>
     <div class="rounded-card border border-border bg-surface p-4">
-      <p class="text-sm text-muted">Entrants</p>
+      <p class="text-sm text-muted">{isRace ? "Racers" : "Entrants"}</p>
       <p class="text-base">{challenge.entrants}</p>
     </div>
   </div>
@@ -149,6 +237,12 @@
     </div>
   {/if}
 
+  {#if isAdmin && isRace && racePhase === "lobby"}
+    <Button class="mb-4 w-full" onclick={startRace} disabled={busy} data-testid="start-race">
+      Start the race{challenge.entrants === 0 ? " (nobody joined yet)" : ` for ${challenge.entrants} ${challenge.entrants === 1 ? "racer" : "racers"}`}
+    </Button>
+  {/if}
+
   {#if canJoin}
     <Button class="mb-4 w-full" onclick={join} disabled={busy} data-testid="join">
       {challenge.entryFee > 0 ? `Join for ${challenge.entryFee.toLocaleString("en-US")} chips` : "Join — free entry"}
@@ -157,7 +251,7 @@
 
   {#if canType}
     <section class="mb-6">
-      <TypingBox target={challenge.text} busy={busy} onsubmit={submitAttempt} />
+      <TypingBox target={raceText!} busy={busy} onsubmit={submitAttempt} onprogress={pingProgress} />
     </section>
   {:else if isPlayer && challenge.joined && challenge.myAttempt}
     <section class="mb-6 rounded-card border border-border bg-surface p-4" data-testid="my-attempt">
@@ -167,8 +261,34 @@
         <span class="font-semibold">{challenge.myAttempt.score.toFixed(2)}</span>
       </p>
     </section>
-  {:else if isPlayer && challenge.joined && !challenge.myAttempt && (challenge.phase === "closed" || challenge.status !== "open")}
+  {:else if isPlayer && challenge.joined && !challenge.myAttempt && (!isRace && (challenge.phase === "closed" || challenge.status !== "open"))}
     <p class="mb-6 text-sm text-muted">The window closed before you typed, so no attempt was scored.</p>
+  {:else if isPlayer && challenge.joined && !challenge.myAttempt && isRace && racePhase === "countdown"}
+    <p class="mb-6 text-sm text-muted" data-testid="race-get-ready">Get ready — typing opens the moment the text reveals.</p>
+  {/if}
+
+  {#if isRace && (racePhase === "live" || racePhase === "over")}
+    <section aria-labelledby="progress-heading" class="mb-6">
+      <h2 id="progress-heading" class="mb-3 text-sm font-semibold text-muted">Live progress</h2>
+      {#if progressList.length === 0}
+        <p class="text-sm text-muted">Waiting for the racers' progress…</p>
+      {:else}
+        <ul class="flex flex-col gap-2" data-testid="race-progress">
+          {#each progressList as row (row.playerId)}
+            <li class="flex items-center gap-3 rounded-card border border-border bg-surface p-3">
+              <Avatar name={row.player} />
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-semibold">{row.player}</p>
+                <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                  <div class="h-full bg-felt" style="width: {Math.min(100, Math.round((row.typed / Math.max(row.total, 1)) * 100))}%"></div>
+                </div>
+              </div>
+              <p class="text-sm text-muted">{row.typed}/{row.total}</p>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
   {/if}
 
   {#if challenge.attempts.length > 0}
@@ -192,7 +312,7 @@
 
   {#if isAdmin && challenge.status === "open"}
     <section class="mb-6 rounded-card border border-border bg-surface p-4">
-      <h2 class="mb-2 text-sm font-semibold text-muted">Cancel this challenge</h2>
+      <h2 class="mb-2 text-sm font-semibold text-muted">Cancel this {isRace ? "race" : "challenge"}</h2>
       {#if cancelling}
         <form
           class="flex flex-col gap-3"
@@ -210,7 +330,7 @@
           </div>
         </form>
       {:else}
-        <Button variant="secondary" onclick={() => (cancelling = true)} data-testid="cancel-open">Cancel challenge</Button>
+        <Button variant="secondary" onclick={() => (cancelling = true)} data-testid="cancel-open">Cancel {isRace ? "race" : "challenge"}</Button>
       {/if}
     </section>
   {/if}
