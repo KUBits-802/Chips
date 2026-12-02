@@ -14,6 +14,19 @@ const messages: Record<string, string> = {
   season_already_active: "A season is already running.",
   invalid_amount: "Enter a whole number of chips above zero.",
   no_balance: "Admins hold no chips.",
+  account_frozen: "Your account is frozen. You cannot move chips until an admin unfreezes it.",
+  insufficient_balance: "Not enough chips.",
+  cannot_send_to_self: "You cannot send chips to yourself.",
+  recipient_is_admin: "Admins hold no chips. Pick a player.",
+  recipient_not_found: "No player has that username.",
+  recipient_required: "Pick who gets the chips.",
+  recipient_not_active: "That player cannot receive chips right now.",
+  no_active_season: "No season is running, so chips cannot move yet.",
+  game_tag_required: "Type the game this was for.",
+  game_tag_too_long: "A game tag can be at most 32 characters.",
+  game_tag_not_allowed: "Only game transfers have a game tag.",
+  note_too_long: "Keep it to 140 characters or fewer.",
+  invalid_kind: "Pick transfer, game or tip.",
 };
 
 const FALLBACK = "That did not work. Try again.";
