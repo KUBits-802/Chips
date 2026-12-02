@@ -27,6 +27,11 @@ export const parseSignupInput = (raw: {
   return ok({ username, password: raw.password });
 };
 
+export type PasswordError = { readonly kind: "password_too_short" };
+
+export const parsePassword = (raw: string): Result<string, PasswordError> =>
+  raw.length < PASSWORD_MIN ? err({ kind: "password_too_short" }) : ok(raw);
+
 export type ReasonError = { readonly kind: "reason_required" };
 
 /** Every Admin action needs a non-empty Reason. */

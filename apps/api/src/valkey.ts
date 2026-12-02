@@ -10,12 +10,15 @@ export const connectValkey = (url: string): Valkey => new RedisClient(url);
  */
 export type Keys = {
   readonly session: (id: string) => string;
+  /** Set of an account's live session ids, so they can all be revoked. */
+  readonly accountSessions: (accountId: string) => string;
   readonly loginFailures: (subject: string) => string;
   readonly signupAttempts: (ip: string) => string;
 };
 
 export const keysWithPrefix = (prefix: string): Keys => ({
   session: (id) => `${prefix}session:${id}`,
+  accountSessions: (accountId) => `${prefix}account-sessions:${accountId}`,
   loginFailures: (subject) => `${prefix}ratelimit:login:${subject}`,
   signupAttempts: (ip) => `${prefix}ratelimit:signup:${ip}`,
 });
