@@ -1,3 +1,6 @@
+import { LEDGER_AUDIT_KINDS } from "./ledger.ts";
+import { SEASON_AUDIT_KINDS } from "./season.ts";
+
 /**
  * Audit event kinds, `<domain>.<past_tense_action>` in snake_case with one dot.
  * Every later ticket adds its kinds here; the store only accepts kinds from this list.
@@ -12,6 +15,10 @@ export const AUDIT_KINDS = [
   "account.admin_created",
 ] as const;
 
-export type AuditKind = (typeof AUDIT_KINDS)[number];
+/** Kinds owned by other modules: one per Ledger transaction kind, plus the Season events. */
+const MODULE_AUDIT_KINDS = [...LEDGER_AUDIT_KINDS, ...SEASON_AUDIT_KINDS] as const;
 
-export const isAuditKind = (value: string): value is AuditKind => (AUDIT_KINDS as readonly string[]).includes(value);
+export type AuditKind = (typeof AUDIT_KINDS)[number] | (typeof MODULE_AUDIT_KINDS)[number];
+
+export const isAuditKind = (value: string): value is AuditKind =>
+  (AUDIT_KINDS as readonly string[]).includes(value) || (MODULE_AUDIT_KINDS as readonly string[]).includes(value);

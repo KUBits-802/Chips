@@ -15,6 +15,13 @@
       "when": 1796195232168,
       "tag": "0001_audit_events",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796196295241,
+      "tag": "0002_ledger_seasons",
+      "breakpoints": true
     }
   ]
 }

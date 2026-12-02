@@ -3,6 +3,7 @@ import { checkChipAction, isAuditKind, normalizeUsername, parseLoginInput, parse
 import { listAuditEvents } from "./audit.ts";
 import { findAccountById, findAccountByUsername } from "./accounts.ts";
 import type { Db } from "./db/client.ts";
+import { ledgerRoutes } from "./ledger-routes.ts";
 import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
 import { adminAccounts, statusReason } from "./admin-accounts.ts";
@@ -213,7 +214,8 @@ export const createApi = (deps: Deps) => {
           limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
         }),
       },
-    );
+    )
+    .use(ledgerRoutes(deps));
 };
 
 export type App = ReturnType<typeof createApi>;

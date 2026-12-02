@@ -3,6 +3,8 @@ import { decideSignup, normalizeUsername, type SignupDecision, type SignupDecisi
 import { recordAuditEvent } from "./audit.ts";
 import type { Db } from "./db/client.ts";
 import { accounts, type AccountRow } from "./db/schema.ts";
+import { mintStartingBalance } from "./season-start.ts";
+import { currentSeason } from "./seasons.ts";
 
 /** Create a pending player and its `account.signed_up` event atomically. Null when the username is taken. */
 export const createPendingPlayer = async (
@@ -54,5 +56,15 @@ export const applySignupDecision = (
       reason: input.reason,
       payload: { username: target.username },
     });
+    // A Player approved during an active Season starts with the Starting balance like everyone else.
+    const season = input.decision === "approve" ? await currentSeason(tx) : null;
+    if (season) {
+      await mintStartingBalance(tx, {
+        playerId: target.id,
+        adminId: input.adminId,
+        reason: input.reason,
+        amount: season.startingBalance,
+      });
+    }
     return { ok: true, value: { username: target.username, status: next.value } };
   });

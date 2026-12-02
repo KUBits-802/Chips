@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api } from "#lib/api.ts";
   import { describeEvent, kindOptions, type AuditEventView } from "#lib/audit.ts";
+  import { dayBangkok, type SeasonView } from "#lib/ledger.ts";
   import { messageForFailure } from "#lib/messages.ts";
   import PageHeading from "#lib/shell/PageHeading.svelte";
   import { Avatar, Button, EmptyState, ErrorText, Input, LoadingState } from "#lib/ui/index.ts";
@@ -13,11 +14,13 @@
 
   let player = $state("");
   let kind = $state("");
+  let season = $state("");
+  let seasons = $state<SeasonView[]>([]);
 
-  // The season filter joins these once seasons exist (the API already accepts `season`).
   const query = (before?: number) => ({
     ...(player.trim() ? { player: player.trim() } : {}),
     ...(kind ? { kind } : {}),
+    ...(season ? { season } : {}),
     ...(before !== undefined ? { before } : {}),
   });
 
@@ -47,7 +50,11 @@
     loadingMore = false;
   }
 
-  onMount(() => load());
+  onMount(async () => {
+    const { data } = await api.api.seasons.get();
+    if (data) seasons = (data as { seasons: SeasonView[] }).seasons;
+    await load();
+  });
 
   const when = (iso: string) =>
     new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" });
@@ -70,6 +77,19 @@
       <option value="">Any</option>
       {#each kindOptions as option (option.value)}
         <option value={option.value}>{option.label}</option>
+      {/each}
+    </select>
+  </label>
+  <label class="col-span-2 block">
+    <span class="mb-1 block text-sm text-muted">Season</span>
+    <select
+      bind:value={season}
+      onchange={() => applyFilters()}
+      class="min-h-11 w-full rounded-control border border-border bg-surface-2 px-3 text-base text-text focus-visible:border-felt"
+    >
+      <option value="">Any</option>
+      {#each seasons as s (s.id)}
+        <option value={s.id}>{s.status === "active" ? "Current season" : "Season"} from {dayBangkok(s.startedAt)}</option>
       {/each}
     </select>
   </label>

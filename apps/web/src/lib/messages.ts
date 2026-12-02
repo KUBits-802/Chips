@@ -11,6 +11,9 @@ const messages: Record<string, string> = {
   not_found: "That signup no longer exists.",
   not_active: "Only an active player can be frozen.",
   not_frozen: "That player is not frozen.",
+  season_already_active: "A season is already running.",
+  invalid_amount: "Enter a whole number of chips above zero.",
+  no_balance: "Admins hold no chips.",
 };
 
 const FALLBACK = "That did not work. Try again.";
