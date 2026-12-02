@@ -4,3 +4,4 @@ dist/
 build/
 .svelte-kit/
 *.blend1
+.claude/worktrees/
