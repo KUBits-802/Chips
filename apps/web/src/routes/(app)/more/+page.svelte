@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ChevronRight, ScrollText } from "@lucide/svelte";
+  import { CalendarDays, ChevronRight, ScrollText } from "@lucide/svelte";
   import PageHeading from "#lib/shell/PageHeading.svelte";
   import { EmptyState } from "#lib/ui/index.ts";
 </script>
@@ -12,6 +12,14 @@
   >
     <ScrollText size={20} class="text-muted" />
     <span class="flex-1 font-semibold">Audit log</span>
+    <ChevronRight size={20} class="text-muted" />
+  </a>
+  <a
+    href="/more/seasons"
+    class="flex min-h-11 items-center gap-3 rounded-card border border-border bg-surface p-4 hover:bg-surface-2"
+  >
+    <CalendarDays size={20} class="text-muted" />
+    <span class="flex-1 font-semibold">Seasons</span>
     <ChevronRight size={20} class="text-muted" />
   </a>
 </nav>

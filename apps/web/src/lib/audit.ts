@@ -13,7 +13,35 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "account.signed_up", label: "Signed up" },
   { value: "account.approved", label: "Approved" },
   { value: "account.rejected", label: "Rejected" },
+  { value: "season.started", label: "Season started" },
+  { value: "chips.season_started", label: "Starting balance minted" },
+  { value: "chips.transferred", label: "Transfer" },
+  { value: "chips.tipped", label: "Tip" },
+  { value: "chips.game_settled", label: "Game transfer" },
+  { value: "chips.daily_reward_claimed", label: "Daily reward" },
+  { value: "chips.granted", label: "Grant" },
+  { value: "chips.removed", label: "Removal" },
+  { value: "chips.reversed", label: "Reversal" },
 ];
+
+/** Ledger Audit events (core `TRANSACTION_KINDS`): `{actor}` and `{subject}` are filled in. */
+const chipEvents: Record<string, string> = {
+  "chips.transferred": "{actor} sent chips to {subject}",
+  "chips.tipped": "{actor} tipped {subject}",
+  "chips.game_settled": "{actor} settled a game with {subject}",
+  "chips.daily_reward_claimed": "{actor} claimed the daily reward",
+  "chips.granted": "{actor} granted chips to {subject}",
+  "chips.removed": "{actor} removed chips from {subject}",
+  "chips.reversed": "{actor} reversed a transaction",
+  "chips.loan_disbursed": "{subject} received a loan",
+  "chips.loan_repaid": "{actor} repaid a loan",
+  "chips.loan_written_off": "A loan was written off",
+  "chips.challenge_entered": "{actor} paid a challenge entry fee",
+  "chips.challenge_prize_paid": "{subject} won a challenge prize",
+  "chips.challenge_refunded": "{subject} got a challenge refund",
+  "chips.season_reset": "Chips were burned at season end",
+  "chips.season_started": "{subject} received the starting balance",
+};
 
 /** The headline of an Audit event, e.g. "admin approved bob". Unknown kinds fall back to the raw kind. */
 export const describeEvent = (e: AuditEventView): string => {
@@ -26,7 +54,10 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} approved ${subject}`;
     case "account.rejected":
       return `${actor} rejected ${subject}`;
+    case "season.started":
+      return `${actor} started a season`;
     default:
+      if (chipEvents[e.kind]) return chipEvents[e.kind]!.replace("{actor}", actor).replace("{subject}", subject);
       return `${actor}: ${e.kind}`;
   }
 };

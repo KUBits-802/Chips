@@ -1,4 +1,5 @@
-import { bigserial, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, bigserial, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const accounts = pgTable("accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -11,6 +12,23 @@ export const accounts = pgTable("accounts", {
 });
 
 export type AccountRow = typeof accounts.$inferSelect;
+
+/** A competition period. A partial unique index allows at most one `active` row. */
+export const seasons = pgTable(
+  "seasons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    status: text("status", { enum: ["active", "ended"] }).notNull().default("active"),
+    /** Integer Chips. Postgres bigint; a JS number is safe because core caps every amount. */
+    startingBalance: bigint("starting_balance", { mode: "number" }).notNull(),
+    startedBy: uuid("started_by").notNull().references(() => accounts.id),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("seasons_one_active").on(t.status).where(sql`${t.status} = 'active'`)],
+);
+
+export type SeasonRow = typeof seasons.$inferSelect;
 
 /**
  * Append-only: a database trigger (see the migration) rejects UPDATE, DELETE and TRUNCATE.
@@ -30,8 +48,8 @@ export const auditEvents = pgTable(
     /** An Admin action's Reason. */
     reason: text("reason"),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
-    /** Which Season it happened in. Seasons arrive later; add the foreign key with them. */
-    seasonId: uuid("season_id"),
+    /** Which Season it happened in. */
+    seasonId: uuid("season_id").references(() => seasons.id),
   },
   (t) => [
     index("audit_events_kind_idx").on(t.kind),
@@ -42,3 +60,52 @@ export const auditEvents = pgTable(
 );
 
 export type AuditEventRow = typeof auditEvents.$inferSelect;
+
+/**
+ * The cached Balance of every ledger account: one row per Player (key = account id)
+ * plus the System accounts `mint`, `burn`, `escrow` (seeded by the migration).
+ * Only `postTransaction` writes it, under a row lock. Always equals the sum of the account's entries.
+ */
+export const ledgerBalances = pgTable(
+  "ledger_balances",
+  {
+    /** Core `accountKey`. */
+    account: text("account").primaryKey(),
+    playerId: uuid("player_id").unique().references(() => accounts.id),
+    balance: bigint("balance", { mode: "number" }).notNull().default(0),
+  },
+  () => [check("ledger_balances_no_overdraft", sql`account in ('mint', 'burn') or balance >= 0`)],
+);
+
+/** Append-only (a trigger rejects UPDATE and DELETE). Write only through `postTransaction`. */
+export const ledgerTransactions = pgTable(
+  "ledger_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: text("kind").notNull(),
+    actorId: uuid("actor_id").notNull().references(() => accounts.id),
+    reason: text("reason"),
+    note: text("note"),
+    gameTag: text("game_tag"),
+    gameTagKey: text("game_tag_key"),
+    seasonId: uuid("season_id").notNull().references(() => seasons.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ledger_transactions_season_idx").on(t.seasonId), index("ledger_transactions_game_tag_idx").on(t.gameTagKey)],
+);
+
+/** Append-only. `amount` is signed: positive chips in, negative chips out. Entries of one transaction sum to 0. */
+export const ledgerEntries = pgTable(
+  "ledger_entries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    transactionId: uuid("transaction_id").notNull().references(() => ledgerTransactions.id),
+    account: text("account").notNull().references(() => ledgerBalances.account),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+  },
+  (t) => [
+    index("ledger_entries_account_idx").on(t.account, t.id),
+    index("ledger_entries_transaction_idx").on(t.transactionId),
+    check("ledger_entries_nonzero", sql`amount <> 0`),
+  ],
+);

@@ -9,6 +9,9 @@ const messages: Record<string, string> = {
   reason_required: "Give a reason.",
   not_pending: "Someone already decided this signup.",
   not_found: "That signup no longer exists.",
+  season_already_active: "A season is already running.",
+  invalid_amount: "Enter a whole number of chips above zero.",
+  no_balance: "Admins hold no chips.",
 };
 
 const FALLBACK = "That did not work. Try again.";
