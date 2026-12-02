@@ -7,6 +7,7 @@ import { getBalance, listHistory } from "./ledger.ts";
 import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
 import { adminAccounts, statusReason } from "./admin-accounts.ts";
+import { transfers } from "./transfers.ts";
 import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
 import { startSeason } from "./season-start.ts";
 import { currentSeason, listSeasons, toSeasonView } from "./seasons.ts";
@@ -178,6 +179,7 @@ export const createApi = (deps: Deps) => {
       { auth: true },
     )
     .use(adminAccounts(deps, currentSession))
+    .use(transfers(deps, currentSession))
     .get("/admin/signups", () => listPendingSignups(db), { admin: true })
     .post("/admin/signups/:id/approve", async ({ params, body, account, status }) => {
       const r = await decideSignupRoute("approve", params.id, body.reason, account.id);
