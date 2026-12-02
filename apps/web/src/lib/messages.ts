@@ -14,6 +14,12 @@ const messages: Record<string, string> = {
   season_already_active: "A season is already running.",
   invalid_amount: "Enter a whole number of chips above zero.",
   no_balance: "Admins hold no chips.",
+  would_go_negative: "That would take a balance below 0.",
+  balance_overflow: "That balance would be too large.",
+  no_active_season: "No season is running, so chips cannot move.",
+  not_approved: "That player has not been approved yet.",
+  already_reversed: "That transaction was already reversed.",
+  season_ended: "That transaction belongs to an earlier season and cannot be reversed.",
 };
 
 const FALLBACK = "That did not work. Try again.";

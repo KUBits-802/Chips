@@ -94,6 +94,7 @@ export const postTransaction = (
         note: t.note,
         gameTag: t.gameTag?.label ?? null,
         gameTagKey: t.gameTag?.key ?? null,
+        reversesId: t.reverses,
         seasonId: season.id,
       })
       .returning({ id: ledgerTransactions.id });
@@ -126,6 +127,7 @@ export const postTransaction = (
         entries: t.entries.map((e) => ({ account: accountKey(e.account), amount: e.amount })),
         ...(t.note ? { note: t.note } : {}),
         ...(t.gameTag ? { gameTag: t.gameTag.label } : {}),
+        ...(t.reverses ? { reverses: t.reverses } : {}),
       },
     });
 
