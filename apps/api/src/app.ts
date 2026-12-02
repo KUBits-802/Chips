@@ -3,11 +3,13 @@ import { checkChipAction, isAuditKind, normalizeUsername, parseLoginInput, parse
 import { listAuditEvents } from "./audit.ts";
 import { findAccountById, findAccountByUsername } from "./accounts.ts";
 import type { Db } from "./db/client.ts";
-import { ledgerRoutes } from "./ledger-routes.ts";
+import { getBalance, listHistory } from "./ledger.ts";
 import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
 import { adminAccounts, statusReason } from "./admin-accounts.ts";
 import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
+import { startSeason } from "./season-start.ts";
+import { currentSeason, listSeasons, toSeasonView } from "./seasons.ts";
 import { serveSpa } from "./static.ts";
 import type { Keys, Valkey } from "./valkey.ts";
 
@@ -215,7 +217,57 @@ export const createApi = (deps: Deps) => {
         }),
       },
     )
-    .use(ledgerRoutes(deps));
+    /** The signed-in Player's Balance and the current Season. An Admin has no Balance (`balance: null`). */
+    .get(
+      "/ledger/balance",
+      async ({ account }) => {
+        const season = await currentSeason(db);
+        return {
+          balance: account.role === "player" ? await getBalance(db, account.id) : null,
+          season: season ? toSeasonView(season) : null,
+        };
+      },
+      { member: true },
+    )
+    /** Every Entry on the Player's account, newest first, with the running Balance. */
+    .get(
+      "/ledger/history",
+      async ({ account, query, status }) => {
+        if (account.role !== "player") return status(403, { error: "no_balance" as const });
+        return listHistory(db, account.id, {
+          limit: Math.min(query.limit ?? 30, 100),
+          ...(query.before !== undefined ? { before: query.before } : {}),
+        });
+      },
+      {
+        member: true,
+        query: t.Object({ before: t.Optional(t.Numeric({ minimum: 1 })), limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })) }),
+      },
+    )
+    .get("/seasons", async () => ({ seasons: await listSeasons(db) }), { member: true })
+    .get(
+      "/seasons/current",
+      async () => {
+        const season = await currentSeason(db);
+        return { season: season ? toSeasonView(season) : null };
+      },
+      { member: true },
+    )
+    .post(
+      "/admin/seasons/start",
+      async ({ account, body, status }) => {
+        const started = await startSeason(db, {
+          adminId: account.id,
+          reason: body.reason,
+          ...(body.startingBalance !== undefined ? { startingBalance: body.startingBalance } : {}),
+        });
+        if (started.ok) return { season: started.value.season, minted: started.value.minted };
+        return started.error.kind === "season_already_active"
+          ? status(409, { error: "season_already_active" as const })
+          : status(400, { error: started.error.kind });
+      },
+      { admin: true, body: t.Object({ reason: t.String(), startingBalance: t.Optional(t.Number()) }) },
+    );
 };
 
 export type App = ReturnType<typeof createApi>;
