@@ -26,6 +26,14 @@ export type NotificationData = {
   "loan.repaid": { from: string; loanId: string; amount: number };
   /** A Season ended with the loan unpaid; sent to both parties. */
   "loan.written_off": { from: string; loanId: string; remaining: number };
+  /** A Payment request asks the Payer for chips. `from` is the Requester. */
+  "request.received": { from: string; amount: number; gameTag: string; requestId: string; shareId: string };
+  /** A Payer paid their share. `from` is the Payer. */
+  "request.paid": { from: string; amount: number; gameTag: string; requestId: string; shareId: string; transactionId: string };
+  /** A Payer declined their share. `from` is the Payer. */
+  "request.declined": { from: string; amount: number; gameTag: string; requestId: string; shareId: string };
+  /** The Requester cancelled the share, or the Season ended. `from` is the Requester. */
+  "request.cancelled": { from: string; amount: number; gameTag: string; requestId: string; shareId: string; reason?: "season_ended" };
 };
 
 export type NotificationKind = keyof NotificationData;

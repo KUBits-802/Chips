@@ -37,5 +37,25 @@ export const describeNotification = (n: NotificationView): Described => {
       return { title: `${n.data.from} fully repaid your loan`, detail: `${formatChips(n.data.amount)} chips. The debt is closed.`, tone: "gold" };
     case "loan.written_off":
       return { title: `Your loan with ${n.data.from} was written off`, detail: `${formatChips(n.data.remaining)} chips went unpaid.`, tone: "default" };
+    case "request.received": {
+      const { from, amount, gameTag } = n.data;
+      return { title: `${from} asks you for ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };
+    }
+    case "request.paid": {
+      const { from, amount, gameTag } = n.data;
+      return { title: `${from} paid you ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };
+    }
+    case "request.declined": {
+      const { from, amount, gameTag } = n.data;
+      return { title: `${from} declined your request for ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };
+    }
+    case "request.cancelled": {
+      const { from, amount, gameTag, reason } = n.data;
+      return {
+        title: `${from} cancelled the request for ${formatChips(amount)} chips`,
+        detail: reason === "season_ended" ? `${gameTag} · the season ended` : gameTag,
+        tone: "default",
+      };
+    }
   }
 };

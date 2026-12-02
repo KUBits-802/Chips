@@ -1,5 +1,5 @@
 {
-  "id": "59dafea3-07ab-42ef-8ea7-583bef2afdd8",
+  "id": "c32e0848-68e6-4371-b014-d09592a0e889",
   "prevId": "dd5791cc-99ca-4d97-b596-2b06921d6d65",
   "version": "7",
   "dialect": "postgresql",
@@ -816,346 +816,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.loan_repayments": {
-      "name": "loan_repayments",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigserial",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "loan_id": {
-          "name": "loan_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "transaction_id": {
-          "name": "transaction_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paid_at": {
-          "name": "paid_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "loan_repayments_loan_idx": {
-          "name": "loan_repayments_loan_idx",
-          "columns": [
-            {
-              "expression": "loan_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "loan_repayments_loan_id_loans_id_fk": {
-          "name": "loan_repayments_loan_id_loans_id_fk",
-          "tableFrom": "loan_repayments",
-          "tableTo": "loans",
-          "columnsFrom": [
-            "loan_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "loan_repayments_transaction_id_ledger_transactions_id_fk": {
-          "name": "loan_repayments_transaction_id_ledger_transactions_id_fk",
-          "tableFrom": "loan_repayments",
-          "tableTo": "ledger_transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "loan_repayments_positive": {
-          "name": "loan_repayments_positive",
-          "value": "\"loan_repayments\".\"amount\" >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.loans": {
-      "name": "loans",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "season_id": {
-          "name": "season_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "lender_id": {
-          "name": "lender_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "borrower_id": {
-          "name": "borrower_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "principal": {
-          "name": "principal",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "interest_percent": {
-          "name": "interest_percent",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_owed": {
-          "name": "total_owed",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "due_at": {
-          "name": "due_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "terms": {
-          "name": "terms",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "lender_signed_at": {
-          "name": "lender_signed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'offered'"
-        },
-        "borrower_signed_at": {
-          "name": "borrower_signed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "disbursement_transaction_id": {
-          "name": "disbursement_transaction_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repaid": {
-          "name": "repaid",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "loans_lender_idx": {
-          "name": "loans_lender_idx",
-          "columns": [
-            {
-              "expression": "lender_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "loans_borrower_idx": {
-          "name": "loans_borrower_idx",
-          "columns": [
-            {
-              "expression": "borrower_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "loans_season_status_idx": {
-          "name": "loans_season_status_idx",
-          "columns": [
-            {
-              "expression": "season_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "loans_season_id_seasons_id_fk": {
-          "name": "loans_season_id_seasons_id_fk",
-          "tableFrom": "loans",
-          "tableTo": "seasons",
-          "columnsFrom": [
-            "season_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "loans_lender_id_accounts_id_fk": {
-          "name": "loans_lender_id_accounts_id_fk",
-          "tableFrom": "loans",
-          "tableTo": "accounts",
-          "columnsFrom": [
-            "lender_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "loans_borrower_id_accounts_id_fk": {
-          "name": "loans_borrower_id_accounts_id_fk",
-          "tableFrom": "loans",
-          "tableTo": "accounts",
-          "columnsFrom": [
-            "borrower_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "loans_disbursement_transaction_id_ledger_transactions_id_fk": {
-          "name": "loans_disbursement_transaction_id_ledger_transactions_id_fk",
-          "tableFrom": "loans",
-          "tableTo": "ledger_transactions",
-          "columnsFrom": [
-            "disbursement_transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "loans_distinct_parties": {
-          "name": "loans_distinct_parties",
-          "value": "\"loans\".\"lender_id\" <> \"loans\".\"borrower_id\""
-        },
-        "loans_principal_positive": {
-          "name": "loans_principal_positive",
-          "value": "\"loans\".\"principal\" >= 1"
-        },
-        "loans_interest_range": {
-          "name": "loans_interest_range",
-          "value": "\"loans\".\"interest_percent\" between 0 and 50"
-        },
-        "loans_total_owed_formula": {
-          "name": "loans_total_owed_formula",
-          "value": "\"loans\".\"total_owed\" = \"loans\".\"principal\" + (\"loans\".\"principal\" * \"loans\".\"interest_percent\" + 99) / 100"
-        },
-        "loans_repaid_range": {
-          "name": "loans_repaid_range",
-          "value": "\"loans\".\"repaid\" between 0 and \"loans\".\"total_owed\""
-        },
-        "loans_repaid_iff_cleared": {
-          "name": "loans_repaid_iff_cleared",
-          "value": "(\"loans\".\"status\" = 'repaid') = (\"loans\".\"repaid\" = \"loans\".\"total_owed\")"
-        },
-        "loans_signed_iff_started": {
-          "name": "loans_signed_iff_started",
-          "value": "(\"loans\".\"borrower_signed_at\" is not null) = (\"loans\".\"status\" in ('active', 'repaid', 'written_off'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.notifications": {
       "name": "notifications",
       "schema": "",
@@ -1240,6 +900,235 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.payment_request_shares": {
+      "name": "payment_request_shares",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "request_id": {
+          "name": "request_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payer_id": {
+          "name": "payer_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "payment_request_shares_payer_idx": {
+          "name": "payment_request_shares_payer_idx",
+          "columns": [
+            {
+              "expression": "payer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payment_request_shares_request_id_payment_requests_id_fk": {
+          "name": "payment_request_shares_request_id_payment_requests_id_fk",
+          "tableFrom": "payment_request_shares",
+          "tableTo": "payment_requests",
+          "columnsFrom": [
+            "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_request_shares_payer_id_accounts_id_fk": {
+          "name": "payment_request_shares_payer_id_accounts_id_fk",
+          "tableFrom": "payment_request_shares",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "payer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "payment_request_shares_transaction_id_ledger_transactions_id_fk": {
+          "name": "payment_request_shares_transaction_id_ledger_transactions_id_fk",
+          "tableFrom": "payment_request_shares",
+          "tableTo": "ledger_transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payment_request_shares_transaction_id_unique": {
+          "name": "payment_request_shares_transaction_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "transaction_id"
+          ]
+        },
+        "payment_request_shares_one_per_payer": {
+          "name": "payment_request_shares_one_per_payer",
+          "nullsNotDistinct": false,
+          "columns": [
+            "request_id",
+            "payer_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payment_request_shares_status": {
+          "name": "payment_request_shares_status",
+          "value": "\"payment_request_shares\".\"status\" in ('pending', 'paid', 'declined', 'expired', 'cancelled')"
+        },
+        "payment_request_shares_paid_has_transaction": {
+          "name": "payment_request_shares_paid_has_transaction",
+          "value": "(\"payment_request_shares\".\"status\" = 'paid') = (\"payment_request_shares\".\"transaction_id\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payment_requests": {
+      "name": "payment_requests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "requester_id": {
+          "name": "requester_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "game_tag": {
+          "name": "game_tag",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "game_tag_key": {
+          "name": "game_tag_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "payment_requests_requester_idx": {
+          "name": "payment_requests_requester_idx",
+          "columns": [
+            {
+              "expression": "requester_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "payment_requests_requester_id_accounts_id_fk": {
+          "name": "payment_requests_requester_id_accounts_id_fk",
+          "tableFrom": "payment_requests",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "requester_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "payment_requests_amount_positive": {
+          "name": "payment_requests_amount_positive",
+          "value": "\"payment_requests\".\"amount\" > 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.seasons": {

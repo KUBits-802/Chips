@@ -47,8 +47,15 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1796201279664,
-      "tag": "0006_loan_contracts",
+      "when": 1796201204112,
+      "tag": "0006_payment_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796201896912,
+      "tag": "0007_loan_contracts",
       "breakpoints": true
     }
   ]

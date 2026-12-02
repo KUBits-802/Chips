@@ -50,6 +50,20 @@ const messages: Record<string, string> = {
   exceeds_remaining: "That is more than what remains to repay.",
   lender_insufficient_balance: "The lender no longer has enough chips to fund this loan.",
   lender_not_active: "The lender's account cannot move chips right now.",
+  // Payment requests
+  insufficient_for_request: "Not enough chips to pay this. Ask for a loan to cover it.",
+  cannot_request_from_self: "You cannot ask yourself for chips.",
+  payers_required: "Pick at least one player to ask.",
+  too_many_payers: "You can ask up to 10 players at once.",
+  payer_not_found: "No player has that username.",
+  payer_is_admin: "Admins hold no chips. Pick a player.",
+  payer_not_active: "One of those players cannot pay right now.",
+  already_paid: "That request is already paid.",
+  already_declined: "That request was already declined.",
+  request_cancelled: "The request was cancelled.",
+  request_expired: "That request expired after 24 hours.",
+  request_not_found: "That request no longer exists.",
+  nothing_to_cancel: "Nothing is left to cancel.",
 };
 
 const FALLBACK = "That did not work. Try again.";

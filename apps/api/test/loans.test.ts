@@ -85,7 +85,7 @@ describe("before a season", () => {
     expect(await error(r)).toBe("no_active_season");
   });
   test("a season starts", async () => {
-    const r = await env.request("/api/admin/seasons/start", { json: { reason: "test", startingBalance: 1000 }, cookie: adminCookie });
+    const r = await env.request("/api/admin/seasons/start", { json: { reason: "test", startingBalance: 10_000 }, cookie: adminCookie });
     expect(r.status).toBe(200);
   });
 });
@@ -112,8 +112,8 @@ describe("offering", () => {
       borrowerSignedAt: null,
     });
     expect(loan.lenderSignedAt).toBe(clock.toISOString());
-    expect(await balanceOf(p("alice"))).toBe(1000);
-    expect(await balanceOf(p("bob"))).toBe(1000);
+    expect(await balanceOf(p("alice"))).toBe(10_000);
+    expect(await balanceOf(p("bob"))).toBe(10_000);
   });
 
   test("interest and due date are optional", async () => {
@@ -220,9 +220,9 @@ describe("signing", () => {
   });
 
   test("signing is refused when the lender can no longer cover the principal, and nothing changes", async () => {
-    const made = await newOffer("frank", "dave", { principal: 900 });
-    // Frank spends down below 900 after offering.
-    expect((await env.request("/api/transfers", { json: { kind: "transfer", to: "gus", amount: 200 }, cookie: p("frank").cookie })).status).toBe(200);
+    const made = await newOffer("frank", "dave", { principal: 9000 });
+    // Frank spends down below 9,000 after offering.
+    expect((await env.request("/api/transfers", { json: { kind: "transfer", to: "gus", amount: 2000 }, cookie: p("frank").cookie })).status).toBe(200);
     const [f0, d0] = [await balanceOf(p("frank")), await balanceOf(p("dave"))];
     const r = await act(p("dave"), made.id, "sign", { username: "dave" });
     expect(r.status).toBe(409);
