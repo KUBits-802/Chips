@@ -1,0 +1,24 @@
+{
+  "name": "@chips/web",
+  "private": true,
+  "type": "module",
+  "imports": { "#lib/*": "./src/lib/*" },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+  },
+  "dependencies": {
+    "@chips/api": "workspace:*",
+    "@elysiajs/eden": "latest"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "latest",
+    "@sveltejs/kit": "latest",
+    "@sveltejs/vite-plugin-svelte": "latest",
+    "svelte": "latest",
+    "svelte-check": "latest",
+    "typescript": "^5.9.0",
+    "vite": "latest"
+  }
+}

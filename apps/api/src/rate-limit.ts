@@ -1,0 +1,33 @@
+import { checkLoginThrottle, type ThrottleError, type Result, type ThrottlePolicy } from "@chips/core";
+import type { Keys, Valkey } from "./valkey.ts";
+
+export const LOGIN_POLICY: ThrottlePolicy = { maxFailures: 5 };
+export const LOGIN_WINDOW_SECONDS = 15 * 60;
+
+/** Failures are counted per username and per client address; either hitting the limit throttles. */
+const subjects = (ip: string, username: string) => [`ip:${ip}`, `user:${username}`];
+
+export const checkLogin = async (
+  valkey: Valkey,
+  keys: Keys,
+  ip: string,
+  username: string,
+): Promise<Result<void, ThrottleError>> => {
+  for (const subject of subjects(ip, username)) {
+    const count = Number((await valkey.get(keys.loginFailures(subject))) ?? 0);
+    const verdict = checkLoginThrottle(count, LOGIN_POLICY);
+    if (!verdict.ok) return verdict;
+  }
+  return { ok: true, value: undefined };
+};
+
+export const recordLoginFailure = async (valkey: Valkey, keys: Keys, ip: string, username: string): Promise<void> => {
+  for (const subject of subjects(ip, username)) {
+    const key = keys.loginFailures(subject);
+    if ((await valkey.incr(key)) === 1) await valkey.expire(key, LOGIN_WINDOW_SECONDS);
+  }
+};
+
+export const clearLoginFailures = async (valkey: Valkey, keys: Keys, username: string): Promise<void> => {
+  await valkey.del(keys.loginFailures(`user:${username}`));
+};

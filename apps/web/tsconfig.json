@@ -1,0 +1,10 @@
+{
+  "extends": "$app/tsconfig",
+  "exclude": ["build", "node_modules"],
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "moduleResolution": "bundler"
+  }
+}
