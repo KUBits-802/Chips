@@ -57,7 +57,11 @@
             words.tone === "gold" ? "border-gold" : "border-border",
           )}
         >
-          <Avatar name={n.data.from} />
+          {#if "from" in n.data}
+            <Avatar name={n.data.from} />
+          {:else}
+            <Avatar name="Khips" />
+          {/if}
           <div class="min-w-0 flex-1">
             <p class={cn("break-words text-sm font-semibold", words.tone === "gold" && "text-gold")}>{words.title}</p>
             {#if words.detail}<p class="break-words text-sm">{words.detail}</p>{/if}

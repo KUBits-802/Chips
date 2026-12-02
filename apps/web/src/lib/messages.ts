@@ -65,6 +65,18 @@ const messages: Record<string, string> = {
   request_expired: "That request expired after 24 hours.",
   request_not_found: "That request no longer exists.",
   nothing_to_cancel: "Nothing is left to cancel.",
+  // Challenges
+  text_required: "Type the text players must copy.",
+  text_too_long: "Keep the text to 5,000 characters or fewer.",
+  invalid_fee: "The entry fee must be a whole number of chips, 0 or more.",
+  invalid_window: "The window must close after it opens.",
+  invalid_attempt: "That attempt could not be scored. Type it again.",
+  outside_window: "The challenge is not open right now.",
+  challenge_closed: "That challenge is closed.",
+  challenge_cancelled: "That challenge was cancelled.",
+  already_joined: "You already joined this challenge.",
+  already_attempted: "You already used your one attempt.",
+  not_an_entrant: "Join the challenge before typing.",
 };
 
 const FALLBACK = "That did not work. Try again.";

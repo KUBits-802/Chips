@@ -34,6 +34,12 @@ export type NotificationData = {
   "request.declined": { from: string; amount: number; gameTag: string; requestId: string; shareId: string };
   /** The Requester cancelled the share, or the Season ended. `from` is the Requester. */
   "request.cancelled": { from: string; amount: number; gameTag: string; requestId: string; shareId: string; reason?: "season_ended" };
+  /** The Player won a Challenge: the Prize from Mint plus the whole Pot (a gold celebration). */
+  "challenge.won": { challengeId: string; prize: number; pot: number; total: number };
+  /** A Challenge settled with someone else winning, or with no attempts at all. `refund` is the Player's returned Entry fee. */
+  "challenge.result": { challengeId: string; winner: string | null; refund: number };
+  /** An Admin cancelled the Challenge; the Entry fee is refunded. */
+  "challenge.cancelled": { challengeId: string; reason: string; refund: number };
 };
 
 export type NotificationKind = keyof NotificationData;

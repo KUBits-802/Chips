@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, check, date, doublePrecision, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const accounts = pgTable("accounts", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -291,5 +291,95 @@ export const paymentRequestShares = pgTable(
     index("payment_request_shares_payer_idx").on(t.payerId, t.status),
     check("payment_request_shares_status", sql`${t.status} in ('pending', 'paid', 'declined', 'expired', 'cancelled')`),
     check("payment_request_shares_paid_has_transaction", sql`(${t.status} = 'paid') = (${t.transactionId} is not null)`),
+  ],
+);
+
+/**
+ * A Challenge: the text to type, an admin-funded Prize, an optional Entry fee and the open window.
+ * `status` is the stored lifecycle (core `ChallengeStatus`): `open` until the settlement sweep or an
+ * Admin closes it, `running` is a Live race state (#14). A closed window does not change `status` —
+ * reads and the sweep derive it, exactly like a Payment request past its TTL.
+ */
+export const challenges = pgTable(
+  "challenges",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    seasonId: uuid("season_id").notNull().references(() => seasons.id),
+    createdBy: uuid("created_by").notNull().references(() => accounts.id),
+    /** The text to type, trimmed at creation. Judged by Unicode code point (core `scoreAttempt`). */
+    text: text("text").notNull(),
+    /** Chips from Mint paid to the winner on top of the Pot. */
+    prize: bigint("prize", { mode: "number" }).notNull(),
+    /** Chips each entrant pays into Escrow (0 = free entry). */
+    entryFee: bigint("entry_fee", { mode: "number" }).notNull(),
+    opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
+    closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+    status: text("status", { enum: ["open", "running", "settled", "cancelled"] }).notNull().default("open"),
+    /** Set by settlement. Null when the window closed with no attempts (fees are refunded instead). */
+    winnerId: uuid("winner_id").references(() => accounts.id),
+    winningAttemptId: uuid("winning_attempt_id").references((): AnyPgColumn => challengeAttempts.id),
+    /** The `challenge_prize` Transaction (winner) — the refunds post one `challenge_refund` per entrant. */
+    payoutTransactionId: uuid("payout_transaction_id").references(() => ledgerTransactions.id),
+    /** The Admin's Reason, required when cancelling. */
+    cancelReason: text("cancel_reason"),
+    settledAt: timestamp("settled_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("challenges_season_status_idx").on(t.seasonId, t.status),
+    index("challenges_close_idx").on(t.closesAt),
+    check("challenges_prize_positive", sql`${t.prize} >= 1`),
+    check("challenges_fee_non_negative", sql`${t.entryFee} >= 0`),
+    check("challenges_window_ordered", sql`${t.closesAt} > ${t.opensAt}`),
+    check("challenges_status", sql`${t.status} in ('open', 'running', 'settled', 'cancelled')`),
+    check("challenges_cancelled_has_reason", sql`(${t.status} = 'cancelled') = (${t.cancelReason} is not null)`),
+  ],
+);
+
+export type ChallengeRow = typeof challenges.$inferSelect;
+
+/** One Player's paid seat in a Challenge. Append-only (a trigger rejects UPDATE and DELETE). */
+export const challengeEntrants = pgTable(
+  "challenge_entrants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    challengeId: uuid("challenge_id").notNull().references(() => challenges.id),
+    playerId: uuid("player_id").notNull().references(() => accounts.id),
+    /** The `challenge_entry` Transaction paying the fee. Null when the fee is 0. */
+    transactionId: uuid("transaction_id").references(() => ledgerTransactions.id),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("challenge_entrants_one_seat").on(t.challengeId, t.playerId),
+    index("challenge_entrants_player_idx").on(t.playerId),
+  ],
+);
+
+/**
+ * The one Attempt of an entrant. `text` is exactly as typed (never trimmed), `keystrokes` holds the
+ * recorded timings. Append-only (a trigger rejects UPDATE and DELETE). Scores are server-computed.
+ */
+export const challengeAttempts = pgTable(
+  "challenge_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    challengeId: uuid("challenge_id").notNull().references(() => challenges.id),
+    playerId: uuid("player_id").notNull().references(() => accounts.id),
+    text: text("text").notNull(),
+    /** Core `Keystroke` objects: `at` is the ms offset from the attempt's first keystroke. */
+    keystrokes: jsonb("keystrokes").$type<Record<string, unknown>[]>().notNull().default([]),
+    durationMs: integer("duration_ms").notNull(),
+    wpm: doublePrecision("wpm").notNull(),
+    accuracy: doublePrecision("accuracy").notNull(),
+    score: doublePrecision("score").notNull(),
+    /** Server clock at receipt: the finish timestamp a tie-break trusts. */
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("challenge_attempts_one_per_entrant").on(t.challengeId, t.playerId),
+    index("challenge_attempts_rank_idx").on(t.challengeId, t.score),
+    check("challenge_attempts_duration_positive", sql`${t.durationMs} >= 1`),
+    check("challenge_attempts_score_non_negative", sql`${t.score} >= 0 and ${t.accuracy} between 0 and 1`),
   ],
 );

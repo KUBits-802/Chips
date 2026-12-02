@@ -9,3 +9,4 @@ export type {
   NotificationView,
 } from "@chips/core";
 export type { LoanDetail, LoanView, RepaymentView } from "./loans.ts";
+export type { AdminAttemptView, AttemptSummaryView, ChallengeDetailView, ChallengeView } from "./challenges.ts";
