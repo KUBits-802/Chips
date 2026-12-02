@@ -63,6 +63,14 @@
 
 <PageHeading title="Admin" />
 
+<a
+  href="/admin/accounts"
+  class="mb-6 flex min-h-11 items-center justify-between rounded-card border border-border bg-surface px-4 py-3 font-semibold hover:bg-surface-2"
+>
+  Accounts
+  <span class="text-sm font-normal text-muted">Freeze, reset password, add admin</span>
+</a>
+
 <section aria-labelledby="pending-heading" class="flex flex-col gap-3">
   <h2 id="pending-heading" class="text-sm font-semibold text-muted">Pending signups</h2>
   <ErrorText message={loadError} />

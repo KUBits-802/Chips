@@ -29,7 +29,7 @@
     <Skeleton class="h-10 w-40" />
   </div>
 {:else if session.me.status === "frozen" || session.me.status === "pending"}
-  <AccountStatus status={session.me.status}>
+  <AccountStatus status={session.me.status} reason={session.me.reason}>
     {#snippet actions()}
       <Button variant="secondary" onclick={logout}>Log out</Button>
     {/snippet}

@@ -13,6 +13,10 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "account.signed_up", label: "Signed up" },
   { value: "account.approved", label: "Approved" },
   { value: "account.rejected", label: "Rejected" },
+  { value: "account.frozen", label: "Frozen" },
+  { value: "account.unfrozen", label: "Unfrozen" },
+  { value: "account.password_reset", label: "Password reset" },
+  { value: "account.admin_created", label: "Admin created" },
 ];
 
 /** The headline of an Audit event, e.g. "admin approved bob". Unknown kinds fall back to the raw kind. */
@@ -26,6 +30,14 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} approved ${subject}`;
     case "account.rejected":
       return `${actor} rejected ${subject}`;
+    case "account.frozen":
+      return `${actor} froze ${subject}`;
+    case "account.unfrozen":
+      return `${actor} unfroze ${subject}`;
+    case "account.password_reset":
+      return `${actor} reset the password of ${subject}`;
+    case "account.admin_created":
+      return `${actor} created admin ${subject}`;
     default:
       return `${actor}: ${e.kind}`;
   }

@@ -9,6 +9,8 @@ const messages: Record<string, string> = {
   reason_required: "Give a reason.",
   not_pending: "Someone already decided this signup.",
   not_found: "That signup no longer exists.",
+  not_active: "Only an active player can be frozen.",
+  not_frozen: "That player is not frozen.",
 };
 
 const FALLBACK = "That did not work. Try again.";

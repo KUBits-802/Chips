@@ -1,10 +1,11 @@
 import { Elysia, t } from "elysia";
-import { isAuditKind, normalizeUsername, parseLoginInput, parseReason, parseSignupInput } from "@chips/core";
+import { checkChipAction, isAuditKind, normalizeUsername, parseLoginInput, parseReason, parseSignupInput } from "@chips/core";
 import { listAuditEvents } from "./audit.ts";
 import { findAccountById, findAccountByUsername } from "./accounts.ts";
 import type { Db } from "./db/client.ts";
 import { allowSignup, checkLogin, clearLoginFailures, recordLoginFailure } from "./rate-limit.ts";
 import { createSession, destroySession, lookupSession, SESSION_TTL_SECONDS } from "./sessions.ts";
+import { adminAccounts, statusReason } from "./admin-accounts.ts";
 import { applySignupDecision, createPendingPlayer, listPendingSignups } from "./signups.ts";
 import { serveSpa } from "./static.ts";
 import type { Keys, Valkey } from "./valkey.ts";
@@ -95,6 +96,16 @@ export const createApi = (deps: Deps) => {
           return session;
         },
       },
+      /** Chip actions: active players only. 403 account_frozen | not_approved | forbidden (admins hold no chips). */
+      player: {
+        async resolve({ cookie, status }) {
+          const session = await currentSession(cookie);
+          if (!session) return status(401, { error: "unauthenticated" as const });
+          const allowed = checkChipAction(session.account);
+          if (!allowed.ok) return status(403, { error: allowed.error.kind });
+          return session;
+        },
+      },
       admin: {
         async resolve({ cookie, status }) {
           const session = await currentSession(cookie);
@@ -153,14 +164,17 @@ export const createApi = (deps: Deps) => {
     )
     .get(
       "/me",
-      ({ account }) => ({
+      async ({ account }) => ({
         id: account.id,
         username: account.username,
         role: account.role,
         status: account.status,
+        /** The admin's Reason for a frozen account (null otherwise). */
+        reason: await statusReason(db, account),
       }),
       { auth: true },
     )
+    .use(adminAccounts(deps, currentSession))
     .get("/admin/signups", () => listPendingSignups(db), { admin: true })
     .post("/admin/signups/:id/approve", async ({ params, body, account, status }) => {
       const r = await decideSignupRoute("approve", params.id, body.reason, account.id);
