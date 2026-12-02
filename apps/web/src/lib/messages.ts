@@ -14,6 +14,9 @@ const messages: Record<string, string> = {
   season_already_active: "A season is already running.",
   invalid_amount: "Enter a whole number of chips above zero.",
   no_balance: "Admins hold no chips.",
+  already_claimed: "You already claimed today. The day resets at midnight in Bangkok.",
+  no_active_season: "No season is running, so chips cannot move yet.",
+  invalid_config: "Base and cap must be at least 1, step 0 or more, and the cap at least the base.",
 };
 
 const FALLBACK = "That did not work. Try again.";

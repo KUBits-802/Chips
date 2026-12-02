@@ -23,6 +23,7 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "chips.tipped", label: "Tip" },
   { value: "chips.game_settled", label: "Game transfer" },
   { value: "chips.daily_reward_claimed", label: "Daily reward" },
+  { value: "daily_reward.rate_changed", label: "Daily reward rates changed" },
   { value: "chips.granted", label: "Grant" },
   { value: "chips.removed", label: "Removal" },
   { value: "chips.reversed", label: "Reversal" },
@@ -68,6 +69,8 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} created admin ${subject}`;
     case "season.started":
       return `${actor} started a season`;
+    case "daily_reward.rate_changed":
+      return `${actor} changed the daily reward rates`;
     default:
       if (chipEvents[e.kind]) return chipEvents[e.kind]!.replace("{actor}", actor).replace("{subject}", subject);
       return `${actor}: ${e.kind}`;
