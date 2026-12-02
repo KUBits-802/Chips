@@ -12,3 +12,4 @@ export * from "./daily-reward.ts";
 export * from "./loan.ts";
 export * from "./payment-request.ts";
 export * from "./challenge.ts";
+export * from "./leaderboard.ts";

@@ -1,4 +1,5 @@
 import { MAX_AMOUNT, type InvalidAmount } from "./ledger.ts";
+import { rankBoard } from "./leaderboard.ts";
 import { err, ok, type Result } from "./result.ts";
 import { parseReason, type ReasonError } from "./signup.ts";
 
@@ -10,14 +11,13 @@ export type StandingInput = { readonly playerId: string; readonly username: stri
 export type Standing = StandingInput & { readonly rank: number };
 
 /** Final standings: highest Balance first, ties share a rank (1, 2, 2, 4) and are listed by username. */
-export const rankStandings = (players: readonly StandingInput[]): Standing[] => {
-  const sorted = [...players].sort((a, b) => b.balance - a.balance || a.username.localeCompare(b.username));
-  let rank = 0;
-  return sorted.map((p, i) => {
-    if (i === 0 || p.balance !== sorted[i - 1]!.balance) rank = i + 1;
-    return { ...p, rank };
-  });
-};
+export const rankStandings = (players: readonly StandingInput[]): Standing[] =>
+  rankBoard(players.map((p) => ({ id: p.playerId, name: p.username, score: p.balance }))).map((r) => ({
+    playerId: r.id,
+    username: r.name,
+    balance: r.score,
+    rank: r.rank,
+  }));
 
 export type SeasonEndError = { readonly kind: "no_active_season" } | ReasonError;
 

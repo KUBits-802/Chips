@@ -16,6 +16,12 @@ export type Keys = {
   readonly signupAttempts: (ip: string) => string;
   /** Pub-sub channel that carries live events between app instances. */
   readonly liveChannel: string;
+  /** Balance Leaderboard sorted set: member = player id, score = Balance. A read cache of Postgres. */
+  readonly balanceBoard: string;
+  /** Balance Leaderboard names: hash of player id -> username, rebuilt with the board. */
+  readonly balanceBoardNames: string;
+  /** The version stamp `<postgres version>:<row count>` the board was built from. */
+  readonly balanceBoardVersion: string;
 };
 
 export const keysWithPrefix = (prefix: string): Keys => ({
@@ -24,4 +30,7 @@ export const keysWithPrefix = (prefix: string): Keys => ({
   loginFailures: (subject) => `${prefix}ratelimit:login:${subject}`,
   signupAttempts: (ip) => `${prefix}ratelimit:signup:${ip}`,
   liveChannel: `${prefix}live`,
+  balanceBoard: `${prefix}leaderboard:balance`,
+  balanceBoardNames: `${prefix}leaderboard:balance:names`,
+  balanceBoardVersion: `${prefix}leaderboard:balance:version`,
 });
