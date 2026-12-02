@@ -9,3 +9,4 @@ export * from "./transfer.ts";
 export * from "./live.ts";
 export * from "./admin-chips.ts";
 export * from "./daily-reward.ts";
+export * from "./loan.ts";

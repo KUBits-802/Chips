@@ -27,6 +27,14 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "chips.granted", label: "Grant" },
   { value: "chips.removed", label: "Removal" },
   { value: "chips.reversed", label: "Reversal" },
+  { value: "loan.offered", label: "Loan offered" },
+  { value: "loan.signed", label: "Loan signed" },
+  { value: "loan.declined", label: "Loan declined" },
+  { value: "loan.cancelled", label: "Loan cancelled" },
+  { value: "chips.loan_disbursed", label: "Loan paid out" },
+  { value: "chips.loan_repaid", label: "Loan repayment" },
+  { value: "loan.repaid", label: "Loan fully repaid" },
+  { value: "loan.written_off", label: "Loan written off" },
 ];
 
 /** Ledger Audit events (core `TRANSACTION_KINDS`): `{actor}` and `{subject}` are filled in. */
@@ -38,7 +46,7 @@ const chipEvents: Record<string, string> = {
   "chips.granted": "{actor} granted chips to {subject}",
   "chips.removed": "{actor} removed chips from {subject}",
   "chips.reversed": "{actor} reversed a transaction",
-  "chips.loan_disbursed": "{subject} received a loan",
+  "chips.loan_disbursed": "{actor} received a loan",
   "chips.loan_repaid": "{actor} repaid a loan",
   "chips.loan_written_off": "A loan was written off",
   "chips.challenge_entered": "{actor} paid a challenge entry fee",
@@ -46,6 +54,11 @@ const chipEvents: Record<string, string> = {
   "chips.challenge_refunded": "{subject} got a challenge refund",
   "chips.season_reset": "Chips were burned at season end",
   "chips.season_started": "{subject} received the starting balance",
+};
+
+const payloadNumber = (e: AuditEventView, key: string): string => {
+  const value = e.payload[key];
+  return typeof value === "number" ? value.toLocaleString("en-US") : "?";
 };
 
 /** The headline of an Audit event, e.g. "admin approved bob". Unknown kinds fall back to the raw kind. */
@@ -69,6 +82,18 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} created admin ${subject}`;
     case "season.started":
       return `${actor} started a season`;
+    case "loan.offered":
+      return `${actor} offered ${subject} a loan of ${payloadNumber(e, "principal")} chips`;
+    case "loan.signed":
+      return `${actor} signed a loan from ${subject}`;
+    case "loan.declined":
+      return `${actor} declined a loan from ${subject}`;
+    case "loan.cancelled":
+      return e.payload.because === "season_ended" ? `A loan offer to ${subject} was cancelled at season end` : `${actor} cancelled a loan offer to ${subject}`;
+    case "loan.repaid":
+      return `${actor} fully repaid a loan from ${subject}`;
+    case "loan.written_off":
+      return `${actor} wrote off ${subject}'s loan at season end`;
     case "daily_reward.rate_changed":
       return `${actor} changed the daily reward rates`;
     default:

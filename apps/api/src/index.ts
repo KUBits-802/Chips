@@ -8,3 +8,4 @@ export type {
   NotificationKind,
   NotificationView,
 } from "@chips/core";
+export type { LoanDetail, LoanView, RepaymentView } from "./loans.ts";

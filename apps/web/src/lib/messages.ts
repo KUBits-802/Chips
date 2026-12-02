@@ -34,6 +34,22 @@ const messages: Record<string, string> = {
   already_claimed: "You already claimed today. The day resets at midnight in Bangkok.",
   no_active_season: "No season is running, so chips cannot move yet.",
   invalid_config: "Base and cap must be at least 1, step 0 or more, and the cap at least the base.",
+  invalid_interest: "Interest must be a whole percent from 0 to 50.",
+  invalid_due_date: "Pick a due date in the future.",
+  terms_too_long: "Keep the terms to 1,000 characters or fewer.",
+  borrower_required: "Pick who you are lending to.",
+  borrower_not_found: "No player has that username.",
+  borrower_is_admin: "Admins hold no chips. Pick a player.",
+  borrower_not_active: "That player cannot borrow right now.",
+  cannot_lend_to_self: "You cannot lend to yourself.",
+  signature_mismatch: "Type your username exactly as shown to sign.",
+  not_borrower: "Only the borrower can do that.",
+  not_lender: "Only the lender can do that.",
+  not_offered: "This offer is no longer open: it was signed, declined or cancelled.",
+  loan_not_active: "This loan is not active.",
+  exceeds_remaining: "That is more than what remains to repay.",
+  lender_insufficient_balance: "The lender no longer has enough chips to fund this loan.",
+  lender_not_active: "The lender's account cannot move chips right now.",
 };
 
 const FALLBACK = "That did not work. Try again.";

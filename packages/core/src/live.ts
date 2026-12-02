@@ -12,6 +12,20 @@ export type NotificationData = {
   "transfer.received": { from: string; amount: number; note?: string; gameTag?: string; transactionId: string };
   /** Chips arrived as a tip (a gold celebration). */
   "tip.received": { from: string; amount: number; message?: string; transactionId: string };
+  /** A Lender offered the Borrower a Loan contract. */
+  "loan.offered": { from: string; loanId: string; principal: number; totalOwed: number };
+  /** The Borrower signed: the Lender's chips moved. */
+  "loan.signed": { from: string; loanId: string; principal: number };
+  /** The Borrower declined the offer. */
+  "loan.declined": { from: string; loanId: string };
+  /** The Lender withdrew an offer, or a Season ended with the offer unsigned. */
+  "loan.cancelled": { from: string; loanId: string };
+  /** The Borrower paid part of the Total owed. */
+  "loan.repayment": { from: string; loanId: string; amount: number; remaining: number };
+  /** The Total owed is fully paid (a gold celebration for the Lender). */
+  "loan.repaid": { from: string; loanId: string; amount: number };
+  /** A Season ended with the loan unpaid; sent to both parties. */
+  "loan.written_off": { from: string; loanId: string; remaining: number };
 };
 
 export type NotificationKind = keyof NotificationData;
