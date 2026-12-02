@@ -177,3 +177,41 @@ export const dailyClaims = pgTable(
   },
   (t) => [unique("daily_claims_one_per_day").on(t.playerId, t.day)],
 );
+
+/**
+ * A Payment request: one Requester asks each Payer for `amount` Chips, labelled with a Game tag.
+ * Expiry is derived from `created_at` (core `requestExpiresAt`); nothing here stores a deadline.
+ */
+export const paymentRequests = pgTable(
+  "payment_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requesterId: uuid("requester_id").notNull().references(() => accounts.id),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    gameTag: text("game_tag").notNull(),
+    gameTagKey: text("game_tag_key").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("payment_requests_requester_idx").on(t.requesterId, t.createdAt), check("payment_requests_amount_positive", sql`${t.amount} > 0`)],
+);
+
+/** One Payer's share of a request. `status` is the stored state; read it through core `shareStatus`. */
+export const paymentRequestShares = pgTable(
+  "payment_request_shares",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id").notNull().references(() => paymentRequests.id),
+    payerId: uuid("payer_id").notNull().references(() => accounts.id),
+    /** pending | paid | declined | expired | cancelled (core `ShareStatus`). */
+    status: text("status").notNull().default("pending"),
+    /** The `game` Transaction that paid it. Unique: one Transaction pays at most one share. */
+    transactionId: uuid("transaction_id").unique().references(() => ledgerTransactions.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("payment_request_shares_one_per_payer").on(t.requestId, t.payerId),
+    index("payment_request_shares_payer_idx").on(t.payerId, t.status),
+    check("payment_request_shares_status", sql`${t.status} in ('pending', 'paid', 'declined', 'expired', 'cancelled')`),
+    check("payment_request_shares_paid_has_transaction", sql`(${t.status} = 'paid') = (${t.transactionId} is not null)`),
+  ],
+);

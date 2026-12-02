@@ -24,6 +24,11 @@ export const kindOptions: { value: string; label: string }[] = [
   { value: "chips.game_settled", label: "Game transfer" },
   { value: "chips.daily_reward_claimed", label: "Daily reward" },
   { value: "daily_reward.rate_changed", label: "Daily reward rates changed" },
+  { value: "request.created", label: "Request created" },
+  { value: "request.paid", label: "Request paid" },
+  { value: "request.declined", label: "Request declined" },
+  { value: "request.cancelled", label: "Request cancelled" },
+  { value: "request.expired", label: "Request expired" },
   { value: "chips.granted", label: "Grant" },
   { value: "chips.removed", label: "Removal" },
   { value: "chips.reversed", label: "Reversal" },
@@ -71,6 +76,16 @@ export const describeEvent = (e: AuditEventView): string => {
       return `${actor} started a season`;
     case "daily_reward.rate_changed":
       return `${actor} changed the daily reward rates`;
+    case "request.created":
+      return `${actor} asked ${subject} for chips`;
+    case "request.paid":
+      return `${actor} paid ${subject}'s request`;
+    case "request.declined":
+      return `${actor} declined ${subject}'s request`;
+    case "request.cancelled":
+      return `${actor} cancelled a request to ${subject}`;
+    case "request.expired":
+      return `A request to ${subject} expired`;
     default:
       if (chipEvents[e.kind]) return chipEvents[e.kind]!.replace("{actor}", actor).replace("{subject}", subject);
       return `${actor}: ${e.kind}`;

@@ -12,6 +12,14 @@ export type NotificationData = {
   "transfer.received": { from: string; amount: number; note?: string; gameTag?: string; transactionId: string };
   /** Chips arrived as a tip (a gold celebration). */
   "tip.received": { from: string; amount: number; message?: string; transactionId: string };
+  /** A Payment request asks the Payer for chips. `from` is the Requester. */
+  "request.received": { from: string; amount: number; gameTag: string; requestId: string; shareId: string };
+  /** A Payer paid their share. `from` is the Payer. */
+  "request.paid": { from: string; amount: number; gameTag: string; requestId: string; shareId: string; transactionId: string };
+  /** A Payer declined their share. `from` is the Payer. */
+  "request.declined": { from: string; amount: number; gameTag: string; requestId: string; shareId: string };
+  /** The Requester cancelled the share, or the Season ended. `from` is the Requester. */
+  "request.cancelled": { from: string; amount: number; gameTag: string; requestId: string; shareId: string; reason?: "season_ended" };
 };
 
 export type NotificationKind = keyof NotificationData;

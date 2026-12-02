@@ -43,6 +43,13 @@
       "when": 1796200670852,
       "tag": "0005_live_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796201204112,
+      "tag": "0006_payment_requests",
+      "breakpoints": true
     }
   ]
 }

@@ -3,6 +3,7 @@
   import { api } from "#lib/api.ts";
   import { onLive } from "#lib/live/live.svelte.ts";
   import { messageForFailure } from "#lib/messages.ts";
+  import MyRequests from "#lib/requests/MyRequests.svelte";
   import SendForm from "#lib/send/SendForm.svelte";
   import TipFeed, { type Tip } from "#lib/send/TipFeed.svelte";
   import PageHeading from "#lib/shell/PageHeading.svelte";
@@ -14,6 +15,7 @@
   let tips = $state<Tip[] | null>(null);
   let nextBefore = $state<number | null>(null);
   let error = $state<string | null>(null);
+  let requestsRefresh = $state(0);
 
   async function loadTips(append = false) {
     const { data, error: failure } = await api.api.tips.get({
@@ -59,7 +61,9 @@
         balance = newBalance;
         await loadTips();
       }}
+      onrequested={() => requestsRefresh++}
     />
+    <MyRequests refresh={requestsRefresh} />
   {/if}
 {/if}
 

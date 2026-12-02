@@ -23,5 +23,25 @@ export const describeNotification = (n: NotificationView): Described => {
       const { from, amount, message } = n.data;
       return { title: `${from} tipped you ${formatChips(amount)} chips`, tone: "gold", ...(message ? { detail: message } : {}) };
     }
+    case "request.received": {
+      const { from, amount, gameTag } = n.data;
+      return { title: `${from} asks you for ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };
+    }
+    case "request.paid": {
+      const { from, amount, gameTag } = n.data;
+      return { title: `${from} paid you ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };
+    }
+    case "request.declined": {
+      const { from, amount, gameTag } = n.data;
+      return { title: `${from} declined your request for ${formatChips(amount)} chips`, detail: gameTag, tone: "default" };
+    }
+    case "request.cancelled": {
+      const { from, amount, gameTag, reason } = n.data;
+      return {
+        title: `${from} cancelled the request for ${formatChips(amount)} chips`,
+        detail: reason === "season_ended" ? `${gameTag} · the season ended` : gameTag,
+        tone: "default",
+      };
+    }
   }
 };

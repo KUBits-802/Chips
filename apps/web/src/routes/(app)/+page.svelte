@@ -5,6 +5,7 @@
   import ClaimCard from "#lib/daily/ClaimCard.svelte";
   import BalanceCard from "#lib/ledger/BalanceCard.svelte";
   import HistoryList from "#lib/ledger/HistoryList.svelte";
+  import IncomingRequests from "#lib/requests/IncomingRequests.svelte";
   import type { HistoryEntry, SeasonView } from "#lib/ledger.ts";
   import { messageForFailure } from "#lib/messages.ts";
   import PageHeading from "#lib/shell/PageHeading.svelte";
@@ -60,6 +61,8 @@
     {#if !home.season}
       <p class="mt-3 text-sm text-muted">No season is running. Chips start flowing when an admin starts one.</p>
     {/if}
+
+    <IncomingRequests onpaid={(balance) => home && (home.balance = balance)} />
 
     <div class="mt-4">
       <ClaimCard onclaimed={(balance) => home && (home.balance = balance)} />
