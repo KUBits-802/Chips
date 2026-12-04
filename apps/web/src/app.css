@@ -1,0 +1,81 @@
+@import "@fontsource/bebas-neue/400.css";
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource/ibm-plex-sans-thai/thai-400.css";
+@import "@fontsource/ibm-plex-sans-thai/thai-600.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+@import "tailwindcss";
+
+/*
+ * Khips tokens (DESIGN.md). Defined once here. `@theme` also exposes each one as
+ * a Tailwind utility (bg-surface, text-gold, border-border, rounded-card, font-display...).
+ */
+@theme {
+  --color-bg: #0b0f0d;
+  --color-surface: #141a17;
+  --color-surface-2: #1c2420;
+  --color-border: #26302b;
+  --color-felt: #1f7a4d;
+  --color-gold: #d4af37;
+  --color-red: #d64545;
+  --color-text: #ecefea;
+  --color-muted: #8a968f;
+
+  --radius-card: 12px;
+  --radius-control: 8px;
+
+  --font-display: "Bebas Neue", sans-serif;
+  --font-sans: "Inter Variable", "IBM Plex Sans Thai", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  /* Motion: each under 400ms; the reduced-motion block below neutralizes all of them. */
+  --animate-fade-in: fade-in 150ms ease-out;
+  --animate-slide-up: slide-up 220ms ease-out;
+  --animate-slide-left: slide-left 220ms ease-out;
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(16px); }
+  }
+  @keyframes slide-left {
+    from { opacity: 0; transform: translateX(24px); }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    color-scheme: dark;
+  }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-felt);
+    outline-offset: 2px;
+  }
+  ::placeholder {
+    color: var(--color-muted);
+  }
+}
+
+/* Every chip amount uses mono with tabular digits. */
+@utility tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reduced motion: no animation and no transition (DESIGN.md, Motion). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

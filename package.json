@@ -1,0 +1,14 @@
+{
+  "name": "chips",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "bun run --filter '@chips/core' --filter '@chips/api' test",
+    "build:web": "bun run --filter '@chips/web' build",
+    "dev:api": "bun run --filter '@chips/api' dev",
+    "dev:web": "bun run --filter '@chips/web' dev",
+    "db:generate": "bun run --filter '@chips/api' db:generate"
+  }
+}

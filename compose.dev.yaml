@@ -1,0 +1,10 @@
+# Dev/test speed-up override on top of compose.yaml — never use it for deployment:
+#
+#   podman compose -f compose.yaml -f compose.dev.yaml
+#
+# It turns off Postgres durability so test runs (a fresh database each) don't stall on disk.
+# Deployment uses compose.yaml alone, where the ledger is the single source of truth and the
+# database must keep every committed write.
+services:
+  postgres:
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]

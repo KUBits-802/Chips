@@ -1,0 +1,63 @@
+# Dev services. Works with `podman compose` and `docker compose`.
+name: chips
+
+services:
+  # One container serves the API and the built SPA.
+  # network_mode: host because rootless podman here has no aardvark-dns, so containers
+  # cannot resolve each other by service name. It reaches postgres/valkey on 127.0.0.1.
+  # Behind a reverse proxy set COOKIE_SECURE=true.
+  app:
+    build: .
+    network_mode: host
+    environment:
+      PORT: ${PORT:-3000}
+      DATABASE_URL: ${DATABASE_URL:-postgres://chips:chips@127.0.0.1:5432/chips}
+      VALKEY_URL: ${VALKEY_URL:-redis://127.0.0.1:6379}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    # Durable by default: this file is the deployment compose file, and the ledger is the single
+    # source of truth, so Postgres keeps its normal fsync/synchronous_commit/full_page_writes
+    # behaviour. Dev/test speed-ups live in the compose.dev.yaml override.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chips}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chips}
+      POSTGRES_DB: ${POSTGRES_DB:-chips}
+      TZ: Asia/Bangkok
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  valkey:
+    image: docker.io/valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  valkey-data:
